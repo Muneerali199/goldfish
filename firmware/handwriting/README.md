@@ -106,8 +106,11 @@ and end to end every layout in `layouts.md` read better (letter boxes 65-66% ->
 67-74%), but it read 4 more real words wrong end to end (13 of 2,242, some at
 margin 9-12), so it wasn't kept either. Two more runs did no better: 5% for
 20k steps read 26 wrong, 10% for 10k steps 13 wrong (this model: 9). Fewer
-letter-box strips didn't mean fewer wrong words, so they may not be the cause;
-a run with none, from the same start, would tell.
+letter-box strips didn't mean fewer wrong words. A control run with none
+(60/40, 20k steps, same start) read 12 wrong and the letter-box layouts 65-71%:
+another round of fine-tuning, not the letter boxes, adds the wrong words, and
+the letter-box strips add only a few points on those layouts. The model
+needs a way to keep wrong words down before more tuning is worth it.
 
 Test only on the real photos and on `data/gptimage2/val`: the other gptimage2
 pages are training data.
