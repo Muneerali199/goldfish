@@ -516,36 +516,179 @@ bool page_find(const uint8_t *gray, int w, int h, Page *page) {
         if (!page->n) goto done;
     }
     {
-        // columns: where words sit across all rows, merged where they overlap.
-        // Unsure pieces (mostly strays) and pieces on the page's edge don't
-        // make columns; one outside them is dropped.
-        static float cu0[PAGE_MAX_WORDS], cu1[PAGE_MAX_WORDS];
-        int nc = 0;
-        int idx[PAGE_MAX_WORDS];
-        for (int i = 0; i < page->n; i++) idx[i] = i;
-        for (int i = 1; i < page->n; i++)
-            for (int j = i; j > 0 && page->words[idx[j]].u0 < page->words[idx[j - 1]].u0; j--) {
-                int t2 = idx[j]; idx[j] = idx[j - 1]; idx[j - 1] = t2;
-            }
-        for (int k = 0; k < page->n; k++) {
-            const PageWord &pw = page->words[idx[k]];
-            if (pw.unsure || pw.edge) continue;
-            if (nc && pw.u0 <= cu1[nc - 1]) { if (pw.u1 > cu1[nc - 1]) cu1[nc - 1] = pw.u1; }
-            else { cu0[nc] = pw.u0; cu1[nc] = pw.u1; nc++; }
+        static float sz[PAGE_MAX_WORDS];   // not on the stack
+        // the page's typical word: median height and width
+        for (int i = 0; i < page->n; i++) sz[i] = page->words[i].v1 - page->words[i].v0;
+        qsort(sz, page->n, sizeof(float), cmp_float);
+        float mh = sz[page->n / 2];
+        for (int i = 0; i < page->n; i++) sz[i] = page->words[i].u1 - page->words[i].u0;
+        qsort(sz, page->n, sizeof(float), cmp_float);
+        float mw = sz[page->n / 2];
+        // a speck (a dot, the corner of a frame) is far smaller than the page's words both ways
+        int k = 0;
+        for (int i = 0; i < page->n; i++) {
+            const PageWord &pw = page->words[i];
+            if (!(pw.u1 - pw.u0 < 0.3f * mw && pw.v1 - pw.v0 < 0.7f * mh)) page->words[k++] = pw;
         }
+        page->n = k;
+
+        // Columns start where several words start: a backup's columns are
+        // left-aligned, while a long word may reach under the next column, so
+        // where words overlap says little. Left edges within 1.5 word heights
+        // of each other make one start; a start needs a third as many words
+        // as the busiest one (and at least 2), so a word broken in two doesn't
+        // make a column of its piece.
+        // Unsure pieces (mostly strays) and pieces on the page's edge don't
+        // make columns; one left of them all is dropped.
+        float *st = sz;   // sz is free again: the left edges go there
+        static float cs[16], cr[16];   // column starts and their words' usual right edge
+        int ns = 0;
+        for (int i = 0; i < page->n; i++)
+            if (!page->words[i].unsure && !page->words[i].edge) st[ns++] = page->words[i].u0;
+        qsort(st, ns, sizeof(float), cmp_float);
+        const float tol = 1.5f * mh;
+        int busiest = 0;
+        for (int i = 0; i < ns;) {
+            int j = i + 1;
+            while (j < ns && st[j] - st[j - 1] <= tol) j++;
+            if (j - i > busiest) busiest = j - i;
+            i = j;
+        }
+        int nc = 0;
+        for (int i = 0; i < ns;) {
+            int j = i + 1;
+            while (j < ns && st[j] - st[j - 1] <= tol) j++;
+            if (j - i >= 2 && 3 * (j - i) >= busiest && nc < 16) cs[nc++] = st[i];
+            i = j;
+        }
+        // where a column's words usually end: the median right edge of those
+        // that start at its start
+        for (int c = 0; c < nc; c++) {
+            int n = 0;
+            for (int i = 0; i < page->n; i++) {
+                const PageWord &pw = page->words[i];
+                if (!pw.unsure && !pw.edge && pw.u0 >= cs[c] - tol && pw.u0 <= cs[c] + tol) st[n++] = pw.u1;
+            }
+            qsort(st, n, sizeof(float), cmp_float);
+            cr[c] = n ? st[n / 2] : cs[c];
+        }
+        // each word belongs to the last column starting at or before it. One
+        // that starts further in, is centred past the column's words and
+        // shares no row with them (a title over the list) isn't one of its rows: it
+        // gets a column of its own, after the others, so it moves no word
+        // out of its slot.
         int kept = 0;
         for (int i = 0; i < page->n; i++) {
             PageWord pw = page->words[i];
-            float mid = (pw.u0 + pw.u1) / 2;
-            int col = -1;
-            for (int k = 0; k < nc; k++)
-                if (mid >= cu0[k] && mid <= cu1[k]) col = k;
-            if (col < 0 && (pw.unsure || pw.edge)) continue;
-            if (col >= 0) pw.column = col;
+            if (nc && pw.u0 + tol < cs[0] && (pw.unsure || pw.edge)) continue;
+            pw.column = 0;
+            for (int c = 0; c < nc; c++)
+                if (cs[c] <= pw.u0 + tol) pw.column = c;
+            if (nc && pw.u0 > cs[pw.column] + tol && (pw.u0 + pw.u1) / 2 > cr[pw.column]) {
+                // a word after its number ("22.  CERTAIN") shares a row with a piece at the start
+                bool on_row = false;
+                for (int j = 0; j < page->n && !on_row; j++) {
+                    const PageWord &q = page->words[j];
+                    on_row = j != i && q.u0 <= cs[pw.column] + tol && q.u0 >= cs[pw.column] - tol &&
+                             fminf(q.v1, pw.v1) - fmaxf(q.v0, pw.v0) > 0.4f * fminf(q.v1 - q.v0, pw.v1 - pw.v0);
+                }
+                if (!on_row) pw.column = nc + i;
+            }
             page->words[kept++] = pw;
         }
         page->n = kept;
         if (!page->n) goto done;
+        // two words run together across a column's start ("MUFF FAUL" on a
+        // narrow card): cut at the start
+        for (int i = 0; i < page->n; i++) {
+            PageWord &pw = page->words[i];
+            int c = pw.column + 1;
+            if (c >= nc || pw.u1 < cs[c] + mh || pw.u0 > cs[c] - mh || page->n >= PAGE_MAX_WORDS) continue;
+            if (pw.u1 - pw.u0 < 1.6f * mw) continue;   // only a box as long as two words
+            PageWord right = pw;
+            right.u0 = cs[c];
+            right.column = c;
+            pw.u1 = cs[c] - 0.2f * mh;
+            page->words[page->n++] = right;   // looked at again: it may cross the next start too
+        }
+        // one word per row of a column: pieces side by side in the same
+        // column and row (a word broken into specks, a number apart) are one
+        for (int i = 0; i < page->n; i++)
+            for (int j = i + 1; j < page->n; j++) {
+                PageWord &a = page->words[i], &b = page->words[j];
+                if (a.column != b.column) continue;
+                float ov = fminf(a.v1, b.v1) - fmaxf(a.v0, b.v0);
+                if (ov < 0.4f * fminf(a.v1 - a.v0, b.v1 - b.v0)) continue;
+                // close: pieces of one word, not two columns found as one
+                if (fmaxf(a.u0, b.u0) - fminf(a.u1, b.u1) > 2 * mh) continue;
+                if (fminf(a.u1 - a.u0, b.u1 - b.u0) > 0.6f * mw) continue;   // one of them is a fragment
+                // the row's height is the longer piece's (the word's, not a tall "1" in front of it):
+                // the strip is scaled to the box
+                if (b.u1 - b.u0 > a.u1 - a.u0) { a.v0 = b.v0; a.v1 = b.v1; }
+                a.u0 = fminf(a.u0, b.u0); a.u1 = fmaxf(a.u1, b.u1);
+                a.unsure = a.unsure && b.unsure;
+                a.edge = a.edge && b.edge;
+                page->words[j] = page->words[--page->n];
+                j = i;   // a has grown: look at the others again
+            }
+        // A row above the list: the columns of a backup start on the same row
+        // (1 and 7 side by side). A column's first piece that sits a row or so
+        // above where every other column starts, with its second piece level
+        // with them, is something written over the list (the fingerprint in a
+        // card's boxes, "EF5F E801"): it's dropped, as is a piece beside it on
+        // that row that's already off the columns, so it moves no word out of
+        // its slot and its letters aren't offered as a word ("EF5F" as "effort").
+        {
+            float f[16], s2[16], stp[16];
+            int cnt[16];
+            for (int c = 0; c < nc; c++) {
+                int n = 0;
+                for (int i = 0; i < page->n; i++)
+                    if (page->words[i].column == c && !page->words[i].unsure)
+                        st[n++] = (page->words[i].v0 + page->words[i].v1) / 2;
+                qsort(st, n, sizeof(float), cmp_float);
+                cnt[c] = n;
+                f[c] = n ? st[0] : 0;
+                s2[c] = n > 1 ? st[1] : 0;
+                stp[c] = n > 2 ? (st[n - 1] - st[1]) / (n - 2) : 0;
+            }
+            for (int c = 0; c < nc; c++) {
+                if (cnt[c] < 4 || stp[c] <= 0) continue;
+                float other = 1e9f;
+                for (int d = 0; d < nc; d++)
+                    if (d != c && cnt[d] >= 4) other = fminf(other, f[d]);
+                if (other > 1e8f || f[c] > other - 0.6f * stp[c] || fabsf(s2[c] - other) > 0.35f * stp[c]) continue;
+                for (int i = 0; i < page->n; i++) {
+                    PageWord &pw = page->words[i];
+                    if (pw.column != c || pw.unsure || (pw.v0 + pw.v1) / 2 != f[c]) continue;
+                    // a row across the card has another piece beside it; a first word
+                    // written a little high has nothing at its height
+                    bool company = false;
+                    for (int j = 0; j < page->n && !company; j++) {
+                        const PageWord &q = page->words[j];
+                        company = j != i && q.column != c &&
+                                  fminf(q.v1, pw.v1) - fmaxf(q.v0, pw.v0) > 0.4f * fminf(q.v1 - q.v0, pw.v1 - pw.v0);
+                    }
+                    if (company) pw.column = -2;
+                    break;
+                }
+            }
+            // dropped, with what lies on its row beside it (the fingerprint's
+            // other half): neither is a word of the list
+            int kept3 = 0;
+            for (int i = 0; i < page->n; i++) {
+                const PageWord &pw = page->words[i];
+                bool beside = false;
+                for (int j = 0; j < page->n && !beside; j++) {
+                    const PageWord &q = page->words[j];
+                    beside = q.column == -2 && fminf(q.v1, pw.v1) - fmaxf(q.v0, pw.v0) > 0.4f * fminf(q.v1 - q.v0, pw.v1 - pw.v0) &&
+                             pw.column >= nc;   // only pieces already off the columns (the title rule's)
+                }
+                if (pw.column != -2 && !beside) page->words[kept3++] = pw;
+            }
+            page->n = kept3;
+            if (!page->n) goto done;
+        }
         // reading order: column, then down the page
         for (int i = 1; i < page->n; i++)
             for (int j = i; j > 0; j--) {
