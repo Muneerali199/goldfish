@@ -106,6 +106,14 @@ tap the board). Run it once per light setup (e.g. `daylight`, `desk-lamp`,
 per shot in `labels.json`, so `capture.py --score` prints one line per setup.
 `capture.py --boot` reboots the board to its BOOT drive, to flash the signer back.
 
+Contributors without this checkout use the website's `/contribute/` page
+(`contribute/index.html`) instead: in Chrome or Edge it flashes `camdump.uf2`
+from the latest release, prints eight fill cards whose words come from a
+random contributor code (`card_seed("<code>-F01")` here gives the same words),
+shoots them over Web Serial with `capture.py`'s checks, and downloads a zip in
+the same `still/<light>/`, `zoom/<light>/` layout with `labels.json` (plus
+`style`, `lines`, `contributor`, `moved`). Unzip it into `data/board/` to score it.
+
 ## Where it stands
 
 `model/words.pt` was fine-tuned in two runs of 20k steps from the
