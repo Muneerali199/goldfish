@@ -108,11 +108,12 @@ per shot in `labels.json`, so `capture.py --score` prints one line per setup.
 
 Contributors without this checkout use the website's `/contribute/` page
 (`contribute/index.html`) instead: in Chrome or Edge it flashes `camdump.uf2`
-from the latest release, prints eight fill cards whose words come from a
-random contributor code (`card_seed("<code>-F01")` here gives the same words),
+from the latest release, prints one sheet of three fill cards (numbered,
+lined, plain) whose words come from a random contributor code
+(`card_seed("<code>-F01")` here gives the same words),
 shoots them over Web Serial with `capture.py`'s checks, and downloads a zip in
 the same `still/<light>/`, `zoom/<light>/` layout with `labels.json` (plus
-`style`, `lines`, `contributor`, `moved`). Unzip it into `data/board/` to score it.
+`lines`, `contributor`, `moved`). Unzip it into `data/board/` to score it.
 
 ## Where it stands
 
