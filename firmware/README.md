@@ -103,7 +103,7 @@ from the left; moving starts it over, and a pill that fills on no words says
 so until the view changes. It
 then takes one picture and finds the words (`src/app/page_reader.cpp`: the paper's
 brightness, how dark the page's darkest strokes are (so a hard pencil or a thin pen
-still counts as ink, in a washed-out picture too), the photo's tilt, ruled and margin lines erased, blobs of ink
+still counts as ink, in a washed-out picture too), the photo's tilt, ruled, grid and margin lines erased (dashed or slightly bent ones traced), blobs of ink
 grouped into words, a row number joined to its word, the corners and edges of
 a card or page on a dark table (and the table itself, darker bands on it
 included) and a heading over the list (a printed card's

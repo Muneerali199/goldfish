@@ -7,6 +7,8 @@
 
 // ---------------------------------------------------------------- paper and ink
 #define BLK 16
+#define LINE_T 2     // a ruled line is at most this thick on the still
+#define LINE_GAP 2   // and its dashes this far apart
 static const uint8_t *img;
 static int W, H, gw, gh;
 static uint8_t *bg;   // paper brightness per BLK x BLK block
@@ -329,6 +331,38 @@ bool page_find(const uint8_t *gray, int w, int h, Page *page) {
                 if (e - v >= lv) for (int k = v; k < e; k++) MAP_CLR(u, k);
                 v = e;
             }
+        // Lines that come out dashed (faint, or crossed by a darker grid) or
+        // bent (a page seen at an angle) survive that: graph paper stays a
+        // grid joining every word. Traced instead: thin ink (at most LINE_T
+        // pixels thick across it), a pixel up or down per step, over gaps of
+        // up to LINE_GAP (a dash, a letter's stroke crossing it); a trace as
+        // long as above loses its thin pixels.
+        for (int across = 1; across >= 0; across--) {
+            const int len = across ? nu : nv, side = across ? nv : nu, need = across ? lh : lv;
+            auto get = [&](int a, int d) { return d >= 0 && d < side && (across ? MAP_GET(a, d) : MAP_GET(d, a)); };
+            auto thin = [&](int a, int d) {
+                if (!get(a, d)) return false;
+                int k = 1;
+                for (int e = d - 1; k <= LINE_T && get(a, e); e--) k++;
+                for (int e = d + 1; k <= LINE_T && get(a, e); e++) k++;
+                return k <= LINE_T;
+            };
+            auto trace = [&](int a, int d, bool erase) {
+                int end = a, gap = 0;
+                for (int b = a; b < len && gap <= LINE_GAP; b++) {
+                    int nd = thin(b, d) ? d : thin(b, d - 1) ? d - 1 : thin(b, d + 1) ? d + 1 : -1;
+                    if (nd < 0) { gap++; continue; }
+                    gap = 0, d = nd, end = b;
+                    if (erase) { if (across) MAP_CLR(b, d); else MAP_CLR(d, b); }
+                }
+                return end - a + 1;
+            };
+            for (int a = 0; a < len; a++)
+                for (int d = 0; d < side; d++)
+                    if (thin(a, d) && !(a && (thin(a - 1, d) || thin(a - 1, d - 1) || thin(a - 1, d + 1))) &&
+                        trace(a, d, false) >= need)
+                        trace(a, d, true);
+        }
     }
     for (int v = 0; v < nv; v++)   // how many runs of ink there are, to allocate just those
         for (int u = 0; u < nu; u++)
@@ -886,9 +920,15 @@ void page_band_refine(const uint8_t *band, int y0, int rows, int zoom, int dx, i
         for (int b = 0; b < nu; b++) { int p = px(b, a); k += p >= 0 && p < thr; }
         if (k * 2 > nu) line |= 1ull << a;
     }
+    // ink in column b: a quarter of the row's height of it, as a letter's
+    // stroke has. Not any ink: a ruled line a little off the row's tilt
+    // crosses the window's rows so that no row of it is mostly ink, and would
+    // widen the word to the next one or the picture's edge.
+    const int need = nv / 4 > 2 ? nv / 4 : 2;
     auto inked = [&](int b) {
-        for (int a = 0; a < nv; a++) { int p = px(b, a); if (!(line >> a & 1) && p >= 0 && p < thr) return true; }
-        return false;
+        int k = 0;
+        for (int a = 0; a < nv && k < need; a++) { int p = px(b, a); k += !(line >> a & 1) && p >= 0 && p < thr; }
+        return k >= need;
     };
     const int b0 = int(ext), b1 = int(ext + (pw.u1 - pw.u0) * zoom), gap = int(h);
     int last = b1, first = b0;
