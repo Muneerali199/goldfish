@@ -130,7 +130,7 @@ happens on the board.
 
 On the 4 W01 issue shots of 2026-11-29 (48 words, a hand-written card) the
 reader gets 48 right in their slots, 0 wrong (main before this: 47). On the 52
-bright board shots of the P and F cards, 465 of 624 listed words are right (was
+bright board shots of the P and F cards, 462 of 624 listed words are right (was
 437), 4 offered words aren't on the card (was 5), and 290 sit in their slot (was
 275). Read from the PDF itself, the 24 P cards give 246 of 288, so the rest is
 mostly the reader, not the camera: cursive fonts, a thin ballpoint (F03, F04),
