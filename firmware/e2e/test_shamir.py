@@ -4,7 +4,7 @@ reference implementation (shamir-mnemonic)."""
 import hashlib
 
 import shamir_mnemonic
-from embit import bip32
+from embit import bip32, bip39
 
 from flows import fingerprint_on_screen, type_words
 
@@ -61,16 +61,24 @@ def make_shares(dev, needed=2, total=3):
     assert "Any %d of the %d shares" % (needed, total) in dev.text()
     dev.tap("Dice")
     roll(dev, ROLLS)
+    # The rolls' own BIP-39 words (SHA256, 16 bytes, as for a 12-word seed):
+    # no screen of the flow may show them.
+    seed_words = set(bip39.mnemonic_from_bytes(hashlib.sha256(ROLLS.encode()).digest()[:16]).split())
+    seen = [dev.texts()]
     assert "Keep them apart" in dev.text()
     dev.tap("I understand")
     shares = []
     for i in range(total):
+        seen.append(dev.texts())
         assert "Share %d of %d" % (i + 1, total) in dev.text()
         words = share_on_screen(dev)
         assert len(words.split()) == 20, words
         shares.append(words)
         next_after_scrolling(dev, "Next share" if i + 1 < total else "Written down")
     assert dev.screen == "SEED_READY" and "Shares ready" in dev.text()
+    seen.append(dev.texts())
+    for texts in seen:
+        assert not seed_words <= set(texts), "the seed's own words are on screen"
     return shares, fingerprint_on_screen(dev)
 
 
@@ -83,7 +91,6 @@ def test_new_shares_combine_in_reference_code(dev):
     assert fingerprint(secret) == fp
     for pair in ([shares[0], shares[2]], [shares[1], shares[2]]):
         assert shamir_mnemonic.combine_mnemonics(pair) == secret
-    # The seed's own BIP-39 words are never on screen.
     dev.tap("Done")
     assert dev.screen == "HOME"
 
@@ -134,7 +141,7 @@ def test_wrong_word_caught(dev):
     words[5] = "zero"
     enter_share(dev, " ".join(words), first=True)
     assert dev.screen == "ENTER_WORDS"
-    assert "checksum" in dev.text()
+    assert "Not a valid share" in dev.text()
     assert "20 of 20" in dev.text()   # the words are kept, back to fix the wrong one
 
 

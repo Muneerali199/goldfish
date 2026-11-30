@@ -14,6 +14,8 @@ transactions have been signed with Sparrow, on mainnet too. Not for real funds.
 ![Verify address in the simulator](docs/screens/flow_verify.png)
 ![New seed in the simulator](docs/screens/flow_new_seed.png)
 ![Enter words and back up as QR in the simulator](docs/screens/flow_restore_backup.png)
+![Shamir shares in the simulator](docs/screens/flow_shamir.png)
+![Entering Shamir shares in the simulator](docs/screens/flow_shamir_restore.png)
 ![Multisig in the simulator](docs/screens/flow_multisig.png)
 
 ## How it works
@@ -228,7 +230,7 @@ The new seed isn't loaded: scan or type what you wrote to load it, which also ch
 New seed -> Shamir shares splits a new seed into shares
 ([SLIP-39](https://github.com/satoshilabs/slips/blob/master/slip-0039.md), the
 format of Trezor's Shamir backups) instead of showing its words: any *t* of
-*n* shares restore it, fewer tell nothing about it. Two steppers pick *t*
+*n* shares restore it, fewer aren't enough (how hidden the secret stays is below). Two steppers pick *t*
 (Needed, at least 2) and *n* (Shares, up to 16); it starts at 2 of 3. Then
 dice or coins as above (the same made-up check), "Keep them apart", each
 share's 20 words on its own screen ("Next share" once scrolled to its end), and
@@ -269,7 +271,7 @@ narrowed to the checksum: a share's checksum is three whole words, and
 narrowing would hide a typo. A share that fails it keeps its words with a note
 to go back and fix one. "Share added" says how many are in and how many to
 go; a share entered twice or from another backup is refused there. Once
-enough are in (any valid set, groups included), they're combined and the
+enough are in (any valid set, groups included, up to 8 shares in all), they're combined and the
 wallet loads. Shares that don't combine (the digest doesn't match) can only
 start over: which one is wrong can't be told. A Shamir seed has no
 Back up as QR (the shares are its backup); Passphrase, Child seed and the rest

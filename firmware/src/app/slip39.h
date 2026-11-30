@@ -7,14 +7,14 @@
 // Trezor's reference code (python-shamir-mnemonic, in e2e), not yet against a
 // wallet app or another device. A master secret is encrypted
 // with an optional passphrase, then split so that any `threshold` of `count`
-// shares restore it and fewer tell nothing about it. Each share is a list of
+// shares restore it and fewer aren't enough. Each share is a list of
 // words (20 for a 128-bit secret, 33 for 256 bits) with its own checksum.
 //
 // The master secret is the BIP-32 seed itself (no BIP-39 step): a Shamir
 // wallet has no 12 or 24 seed words, only its shares.
 //
 // Shares are made from one group (group threshold 1 of 1), the usual setup;
-// any valid set of shares is read, groups included.
+// any valid set of shares is read, groups included (the UI keeps up to 8 shares in all).
 
 constexpr int SLIP39_WORDS_128 = 20;            // words in a share of a 128-bit secret
 constexpr int SLIP39_WORDS_256 = 33;

@@ -1511,14 +1511,14 @@ static void build_new_seed() {
 
 // ---------------------------------------------------------------- Shamir backup
 // How to split a new seed: any `shamir_t` of `shamir_n` shares restore it,
-// fewer tell nothing about it. 2 of 3 to start, as most guides suggest; up to
+// fewer aren't enough. 2 of 3 to start, as most guides suggest; up to
 // 16 shares (SLIP-39's limit). Then dice or coins, as for words.
 static lv_obj_t *shamir_val[2], *shamir_hint;
 
 static void shamir_refresh() {
     lv_label_set_text_fmt(shamir_val[0], "%d", shamir_t);
     lv_label_set_text_fmt(shamir_val[1], "%d", shamir_n);
-    lv_label_set_text_fmt(shamir_hint, "Any %d of the %d shares restore the wallet. Fewer tell nothing about it.",
+    lv_label_set_text_fmt(shamir_hint, "Any %d of the %d shares restore the wallet. Fewer aren't enough.",
                           shamir_t, shamir_n);
 }
 
@@ -1928,9 +1928,9 @@ static void share_next_cb(lv_event_t *) { ui_share_next(); }
 static bool share_done() {
     Slip39Share sh;
     if (!slip39_decode(word_idx, word_n, &sh)) {
-        // Keep the words: the wrong one is somewhere before, Back reaches it.
+        // Keep the words: most likely one is mistyped (the checksum), Back reaches it.
         word_idx[--word_n] = 0;
-        share_note = "Doesn't fit the checksum. Check the words, Back to fix one.";
+        share_note = "Not a valid share. Check the words, Back to fix one.";
         ui_goto(UI_ENTER_WORDS);
         return false;
     }
