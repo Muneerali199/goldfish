@@ -12,6 +12,7 @@
 #include <string.h>
 #include "../app/qrscan.h"
 #include "../app/ui.h"
+#include "../app/fw_update.h"
 #include "../sim/fit.h"
 
 // ------------------------------------------------------------ camera
@@ -69,6 +70,9 @@ void platform_backlight(int) {}   // the canvas has no backlight
 
 // The board reboots into its USB drive to take new firmware; here, start over.
 void platform_reboot_to_bootloader() { EM_ASM({ if (Module.onReboot) Module.onReboot(); }); }
+
+// The page has no card slot.
+FwResult platform_update_from_card(void (*)(int)) { return FW_NO_CARD; }
 
 // A still: the board's sizes, as in src/sim/main.cpp.
 static uint8_t *still, *zoomed;
