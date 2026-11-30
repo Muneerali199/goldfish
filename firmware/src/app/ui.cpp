@@ -31,6 +31,30 @@ static UiScreen current = UI_HOME;
 static bool fresh_backup;                // Seed loaded screen follows a checked backup
 
 static void show(lv_obj_t *scr) { lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_IN, 120, 0, true); }
+
+// Before a step that holds the screen (deriving a key from a seed): "Loading…"
+// over everything, drawn now. The next ui_goto (once its screen is built), or
+// loading_hide, takes it away.
+static lv_obj_t *loading;
+static void loading_hide();
+static void loading_show() {
+    loading_hide();
+    loading = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(loading);
+    lv_obj_remove_flag(loading, LV_OBJ_FLAG_CLICKABLE);   // taps reach the next screen while it fades
+    lv_obj_set_size(loading, W, H);
+    lv_obj_set_style_bg_opa(loading, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(loading, BG, 0);
+    lv_obj_center(text(loading, "Loading" "\xE2\x80\xA6", &rethink_24, TEXT));
+    lv_refr_now(nullptr);
+}
+static void loading_hide() {
+    if (!loading) return;
+    lv_obj_clean(loading);                   // the words go now; the cover stays until the next screen's
+    lv_obj_fade_out(loading, 120, 120);      // fade-in (from the old screen) is done, then fades itself
+    lv_obj_delete_delayed(loading, 240);
+    loading = nullptr;
+}
 static void go_cb(lv_event_t *e) { ui_goto((UiScreen)(intptr_t)lv_event_get_user_data(e)); }
 static void to_menu_cb(lv_event_t *) { ui_goto(UI_WALLET_OPTIONS); }
 static void to_wallet_cb(lv_event_t *) { ui_goto(UI_WALLET); }
@@ -401,8 +425,7 @@ static void handle_seed_payload(QrPayload &p) {
     memset(&p, 0, sizeof(p));
     if (r == SEEDQR_OK) {
         scan_stop();
-        scan_status("Loading seed" "\xE2\x80\xA6", "This takes a few seconds", TEXT);
-        lv_refr_now(nullptr);
+        loading_show();
         bool ok = wallet_load(e);
         seedqr_wipe(&e);
         ui_goto(ok ? UI_WALLET : UI_HOME);
@@ -903,11 +926,9 @@ void ui_passphrase_key(const char *k) {
     size_t n = strlen(pass_buf);
     if (!strcmp(k, "OK")) {
         if (!n && !wallet_has_passphrase()) { ui_goto(UI_WALLET); return; }   // nothing to change
-        lv_label_set_text_static(pass_field, "Deriving key" "\xE2\x80\xA6");
-        lv_label_set_text(pass_note, "This takes a few seconds");
-        lv_obj_align(pass_note, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-        lv_refr_now(nullptr);
+        loading_show();
         if (wallet_set_passphrase(pass_buf)) { ui_goto(UI_WALLET); return; }   // wipes pass_buf
+        loading_hide();
         pass_refresh();                        // the old key is still loaded: say so, keep the text
         lv_label_set_text(pass_note, "Couldn't apply it. Try again.");
         lv_obj_align(pass_note, LV_ALIGN_BOTTOM_LEFT, 0, 0);
@@ -1600,10 +1621,7 @@ static bool load_words() {
     bool ok = seed_from_words(word_idx, word_n, &e);
     secure_zero(word_idx, sizeof(word_idx));
     word_n = 0;
-    if (ok && word_field && ui_current() == UI_ENTER_WORDS) {
-        lv_label_set_text(word_field, "Loading" "\xE2\x80\xA6");
-        lv_refr_now(nullptr);
-    }
+    if (ok) loading_show();
     ok = ok && wallet_load(e);
     seedqr_wipe(&e);
     ui_goto(ok ? UI_WALLET : UI_HOME);
@@ -2689,7 +2707,10 @@ static void build_backup_block() {
 // scrolled to its end, so no word is skipped.
 static lv_obj_t *words_done_btn;
 
-static void words_done_cb(lv_event_t *) { ui_goto(UI_SEED_READY); }
+static void words_done_cb(lv_event_t *) {
+    loading_show();                          // Seed ready works out the fingerprint first
+    ui_goto(UI_SEED_READY);
+}
 static void backup_words_back_cb(lv_event_t *) { ui_goto(UI_BACKUP_WARNING); }
 
 static void words_scroll_cb(lv_event_t *e) {
@@ -2734,35 +2755,25 @@ static void build_backup_words() {
 
 // ---------------------------------------------------------------- seed ready
 // The end of New seed. The seed isn't loaded: Done wipes it from the device.
-// The fingerprint takes seconds on the board (PBKDF2), so the screen shows
-// first and a one-shot timer fills it in.
-static lv_timer_t *ready_timer;
-static void ready_tick(lv_timer_t *t) {
-    lv_obj_t *l = (lv_obj_t *)lv_timer_get_user_data(t);
-    ready_timer = nullptr;
+// The fingerprint (PBKDF2) is worked out before the screen is built, so
+// "Seed ready" never shows without it.
+static void build_seed_ready() {
     char fp[9], spaced[12];
     seed_fingerprint_hex(pending, fp);
     snprintf(spaced, sizeof(spaced), "%.4s %.4s", fp, fp + 4);
-    lv_label_set_text(l, spaced);
-}
-
-static void build_seed_ready() {
     lv_obj_t *scr = screen();
     lv_obj_align(icon_badge(scr, ICON_CHECK, GREEN, GREEN_DIM, 52), LV_ALIGN_TOP_MID, 0, 28);
     char title[32];
     if (child_seed) snprintf(title, sizeof(title), "Child #%s ready", child_num);
     else snprintf(title, sizeof(title), "Seed ready");
     lv_obj_align(text(scr, title, &rethink_24, TEXT), LV_ALIGN_TOP_MID, 0, 92);
-    lv_obj_t *fp;
-    lv_obj_align(fingerprint_pill(scr, "\xE2\x80\xA6", &fp), LV_ALIGN_TOP_MID, 0, 136);
+    lv_obj_align(fingerprint_pill(scr, spaced), LV_ALIGN_TOP_MID, 0, 136);
     char note[96];
     if (child_seed) snprintf(note, sizeof(note), "Note #%s and this fingerprint with your main seed's backup.", child_num);
     else snprintf(note, sizeof(note), "Write this fingerprint on your backup. The seed is forgotten when you tap Done.");
     lv_obj_align(para(scr, note, &inter_13, TEXT_3), LV_ALIGN_TOP_MID, 0, 180);
     place_bottom(btn_primary(scr, "Done", to_home_cb));
     show(scr);
-    ready_timer = lv_timer_create(ready_tick, 200, fp);   // after the fade-in
-    lv_timer_set_repeat_count(ready_timer, 1);
 }
 
 static void handle_confirm_payload(QrPayload &p) {
@@ -3754,7 +3765,6 @@ void ui_goto(UiScreen s) {
     if (s != UI_VERIFY_RESULT && verify_timer) { lv_timer_delete(verify_timer); verify_timer = nullptr; }
     if (s != UI_PAGE_READING && page_timer) { lv_timer_delete(page_timer); page_timer = nullptr; }
     if (s != UI_PSBT_SIGNED && anim_timer) { lv_timer_delete(anim_timer); anim_timer = nullptr; }
-    if (ready_timer) { lv_timer_delete(ready_timer); ready_timer = nullptr; }
     bool no_seed_yet = s == UI_HOME || s == UI_UPDATE || s == UI_SCAN_SEED || seed_entry_screen(s);
     if (!no_seed_yet && !backup_screen(s) && !wallet_has_seed()) s = UI_HOME;
     if (no_seed_yet && wallet_has_seed()) { new_seed_wipe(); s = UI_WALLET; }
@@ -3795,6 +3805,7 @@ void ui_goto(UiScreen s) {
         case UI_UPDATE: build_update(); break;
     }
     apply_backlight();
+    loading_hide();   // after the build: Seed ready's PBKDF2 would otherwise count as the cover's fade time
 }
 
 UiScreen ui_current() { return current; }
