@@ -1118,8 +1118,8 @@ static void build_wallet_options() {
 static int address_chunks(lv_obj_t *parent, const char *a);
 
 // Connect wallet shows the QR, and under it what's in it: the start and end of
-// the key, to compare with what the wallet app imported. Tapping the card
-// swaps the QR for everything in it: fingerprint, path and the whole key.
+// the key, to compare with what the wallet app imported. Key details shows
+// everything in the QR: fingerprint, path and the whole key.
 // Which key is a plain-words toggle; the network is in Wallet options.
 static bool key_details;   // the card shows the text instead of the QR
 
@@ -1156,8 +1156,6 @@ static void build_export_xpub() {
     if (key_details) {
         lv_obj_t *c = card(scr, CW, LV_SIZE_CONTENT);
         lv_obj_align(c, LV_ALIGN_TOP_MID, 0, BAR + 2);
-        lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(c, key_details_cb, LV_EVENT_CLICKED, nullptr);
         // The fingerprint (its icon says what it is), then the path under it:
         // side by side they don't fit a multisig path.
         char line[24];
@@ -1170,27 +1168,26 @@ static void build_export_xpub() {
         lv_obj_align(box, LV_ALIGN_TOP_LEFT, 0, 46);
         lv_obj_align(caption(box, "KEY"), LV_ALIGN_TOP_LEFT, 0, 0);
         address_chunks(box, key);
+        lv_obj_align(quiet_link(scr, "Show QR code", key_details_cb, nullptr), LV_ALIGN_BOTTOM_MID, 0, -6);
         show(scr);
         return;
     }
 
     lv_obj_t *qr;
-    lv_obj_t *qc = qr_card(scr, BAR + 2, &qr);
+    qr_card(scr, BAR + 2, &qr);
     if (n) qr_set(qr, xpub);
-    lv_obj_add_flag(qc, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(qc, key_details_cb, LV_EVENT_CLICKED, nullptr);
 
-    // What the QR is, then the start and end of the key; tap for all of it.
+    // What the QR is, then the start and end of the key beside the details button.
     // Testnet says so in amber, so it isn't mistaken for the real thing.
     const char *title = ms ? (tn ? "Testnet multisig key" : "Your multisig key") : (tn ? "Your testnet key" : "Your public key");
-    lv_obj_align(text(scr, title, &inter_17_semi, tn ? AMBER : TEXT), LV_ALIGN_TOP_MID, 0, BAR + 2 + QR_CARD + 8);
+    lv_obj_align(text(scr, title, &inter_15, tn ? AMBER : TEXT), LV_ALIGN_TOP_MID, 0, BAR + 2 + QR_CARD + 2);
     char shortkey[24] = "";
     if (n && strlen(key) >= 12) snprintf(shortkey, sizeof(shortkey), "%.8s\xE2\x80\xA6%s", key, key + strlen(key) - 4);
     lv_obj_t *sk = text(scr, shortkey, &mono_16, TEXT_2);
-    lv_obj_align(sk, LV_ALIGN_TOP_MID, 0, BAR + 2 + QR_CARD + 32);
-    lv_obj_add_flag(sk, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_ext_click_area(sk, 8);
-    lv_obj_add_event_cb(sk, key_details_cb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t *details = quiet_link(scr, "Key details", key_details_cb, nullptr);
+    lv_obj_set_style_pad_hor(details, 8, 0);
+    lv_obj_align(details, LV_ALIGN_BOTTOM_RIGHT, -M, -42);
+    lv_obj_align_to(sk, details, LV_ALIGN_OUT_LEFT_MID, -4, 0);
 
     // The other kind of key, in plain words.
     lv_obj_align(quiet_link(scr, ms ? "For a single-key wallet  " ICON_RIGHT : "For a multisig wallet  " ICON_RIGHT,

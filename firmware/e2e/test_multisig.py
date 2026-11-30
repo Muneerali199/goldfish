@@ -115,12 +115,14 @@ def test_connect_wallet_shows_either_key(dev):
         seen[kind, network] = shown
         key = shown.split("]")[1]
         assert "%s\u2026%s" % (key[:8], key[-4:]) in dev.texts()
-        dev.tap("%s\u2026%s" % (key[:8], key[-4:]))   # the details: fingerprint, path, all of the key
+        dev.tap("Key details")
         text = dev.text()
         assert "%s %s" % (SIGNER.fingerprint[:4], SIGNER.fingerprint[4:]) in text
         assert "".join(t for t in dev.texts() if len(t) <= 4 and t.isalnum()).endswith(key[-20:])
-        dev.back()   # to the QR
+        dev.tap("Show QR code")
+        assert dev.read_qr() == shown
         dev.back()   # to Wallet options
+        assert dev.screen == "WALLET_OPTIONS"
     for (kind, network), shown in seen.items():
         net = NETWORKS["main" if network == "Mainnet" else "test"]
         path = ("84h/%s/0h" if kind == "Single-sig" else "48h/%s/0h/2h") % ("0h" if network == "Mainnet" else "1h")
