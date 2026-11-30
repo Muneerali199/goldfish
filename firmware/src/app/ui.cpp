@@ -30,6 +30,11 @@ using namespace th;
 
 static UiScreen current = UI_HOME;
 static bool fresh_backup;                // Seed loaded screen follows a checked backup
+// Used by the scanner, set up with New seed and Enter words below.
+static int new_words = 12;               // 12; Enter words can switch to 24 (a share: 20 or 33)
+static bool shamir;                      // Shamir shares (slip39.h): making them, or entering them
+static bool shamir_auto;                 // Scan found a share's words on a page: Shamir from there on
+static int nshares;                      // shares made, or entered so far
 
 static void show(lv_obj_t *scr) { lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_FADE_IN, 120, 0, true); }
 
@@ -432,6 +437,11 @@ static void handle_seed_payload(QrPayload &p) {
     SeedQrResult r = seedqr_decode(p.data, p.len, &e);
     bool is_psbt = looks_like_psbt(p);
     memset(&p, 0, sizeof(p));
+    if (r == SEEDQR_OK && shamir) {   // entering shares: a seed doesn't join them
+        seedqr_wipe(&e);
+        scan_status("That's a seed", "Show the next share's words", AMBER);
+        return;
+    }
     if (r == SEEDQR_OK) {
         scan_stop();
         loading_show();
@@ -689,7 +699,9 @@ static void scan_back_cb(lv_event_t *) {
     }
     scan_stop();
     ur_decoder_reset(&ur_dec);
-    ui_goto(scan_mode == SCAN_SEED ? UI_HOME : scan_mode == SCAN_CONFIRM ? UI_BACKUP_BLOCK : UI_WALLET);
+    ui_goto(scan_mode == SCAN_SEED      ? (shamir && nshares ? UI_SHARE_ADDED : UI_HOME)
+            : scan_mode == SCAN_CONFIRM ? UI_BACKUP_BLOCK
+                                        : UI_WALLET);
 }
 
 // Viewfinder corner brackets around the target area of the preview.
@@ -732,6 +744,8 @@ static void build_scan(ScanMode mode) {
     scan_mode = mode;
     cam_err = false;
     bool seed = mode == SCAN_SEED;
+    // Back on Scan with no share in yet: a page taken for a share's was a guess; seed words again.
+    if (seed && shamir_auto && !nshares) { shamir = shamir_auto = false; new_words = 12; }
     if (mode == SCAN_WALLET) ur_decoder_reset(&ur_dec);
     lv_obj_t *scr = screen();
     static const char *titles[] = {"Scan seed", "Scan", "Check card"};
@@ -740,7 +754,7 @@ static void build_scan(ScanMode mode) {
     // its shutter instead of both lines, until a status. The wallet's scanner
     // says what it takes instead, until a status.
     static const char *prompts[] = {"", "", "Let's check it matches"};
-    topbar(scr, titles[mode], scan_back_cb);
+    topbar(scr, seed && shamir ? "Scan share" : titles[mode], scan_back_cb);
     preview_image(scr);
     st_t0 = lv_tick_get();
     st_frames = st_codes = st_ms = st_max = 0;
@@ -1274,7 +1288,6 @@ static void build_update() {
 // new seed is never loaded: the user loads it like any other, by Scan seed or
 // Enter words. Enter words loads straight away. "Back up as QR" runs the card
 // flow for the loaded seed.
-static int new_words = 12;               // 12; Enter words can switch to 24
 static char entropy_in[257];             // dice '1'..'6' or coins '1'/'0' so far
 static int entropy_n;
 static bool entropy_dice;
@@ -1297,10 +1310,15 @@ static char child_num[11] = "0";         // child number; reset when a length is
 // far. With `shamir` set, Enter words takes SLIP-39 words, the dice or coins
 // make a master secret that is only ever shown as shares, and Your words shows
 // one share at a time. The seed itself never appears.
-static bool shamir;
 static int shamir_t = 2, shamir_n = 3;   // the split New seed makes; kept, like child_num
-// The shares themselves (SLIP39_MAX_SHARES) live in page_strip_buf, below.
-static int nshares, share_i;             // shares made or entered; the one on screen
+// Shares entered, typed or read off a page, have a store of their own (the page
+// reader needs its buffers between shares); New seed's, up to 16, live in
+// page_strip_buf (made_shares, below), idle while shares are made.
+#define SHARES_IN 8
+static Slip39Share share_store[SHARES_IN];
+static Slip39Share *shares = share_store;
+static int shares_cap = SHARES_IN;
+static int share_i;                     // the share on screen
 static const char *share_note;           // why the share just typed wasn't taken
 static bool share_mismatch;              // a whole set that didn't combine: start over
 // Seed material shown on screen. lv_label_set_text would copy it into the LVGL
@@ -1341,6 +1359,11 @@ static const char *page_err;   // the sharp picture failed: why, shown on Words 
 static bool page_crowded;
 static PageCand cands[PAGE_MAX_WORDS];
 static int ncands, read_i;
+// Home's Scan reads each word against both word lists (a seed's, a share's)
+// and keeps the one that read more words for sure; while entering shares,
+// only a share's. page_found: words on the page, for a share's length.
+static bool page_dual;
+static int page_found;
 static Slot slots[MAX_SLOTS];
 static int nslots, open_slot;
 // Check words' scroll, kept while a word is fixed: back on the list where it was left.
@@ -1360,7 +1383,7 @@ static lv_timer_t *suggest_timer;
 // shares: the board's heap has no room for another 700 bytes of static data.
 alignas(4) static uint8_t page_strip_buf[WR_H * WR_W];
 static_assert(sizeof(page_strip_buf) >= SLIP39_MAX_SHARES * sizeof(Slip39Share), "shares don't fit");
-static Slip39Share *const shares = reinterpret_cast<Slip39Share *>(page_strip_buf);
+static Slip39Share *const made_shares = reinterpret_cast<Slip39Share *>(page_strip_buf);
 static lv_image_dsc_t page_strip_dsc;
 
 // page_strip_buf as an image source, its old picture dropped from LVGL's cache.
@@ -1393,6 +1416,9 @@ static void page_flow_wipe() {
     secure_zero(slots, sizeof(slots));
     secure_zero(page_strip_buf, sizeof(page_strip_buf));
     page_picking_extra = false;
+    word_reader_set_list(WR_BIP39);
+    page_dual = false;
+    page_found = 0;
     page_err = nullptr;
     page_crowded = false;
     ncands = read_i = nslots = open_slot = 0;
@@ -1411,10 +1437,12 @@ static void new_seed_wipe() {
     secure_zero(txt_field, sizeof(txt_field));
     secure_zero(txt_sugg, sizeof(txt_sugg));
     secure_zero(txt_tail, sizeof(txt_tail));
-    secure_zero(shares, SLIP39_MAX_SHARES * sizeof(Slip39Share));
+    secure_zero(share_store, sizeof(share_store));   // made_shares: page_flow_wipe, above
+    shares = share_store;
+    shares_cap = SHARES_IN;
     nshares = share_i = 0;
     share_note = nullptr;
-    shamir = share_mismatch = false;
+    shamir = share_mismatch = shamir_auto = false;
     entropy_n = word_n = qr_n = block_i = 0;
     backup_existing = drawing = final_flips = child_seed = false;
     backup_cancel = UI_NEW_SEED;
@@ -1516,6 +1544,8 @@ void ui_shamir_create(bool dice) {
     new_seed_wipe();
     new_words = 12;                           // a 128-bit master secret: 20-word shares
     shamir = true;                            // the rolls make shares
+    shares = made_shares;
+    shares_cap = SLIP39_MAX_SHARES;
     ui_goto(dice ? UI_ENTROPY_DICE : UI_ENTROPY_COINS);
 }
 static void shamir_dice_cb(lv_event_t *) { ui_shamir_create(true); }
@@ -1853,12 +1883,31 @@ static bool load_words() {
 // ---------------------------------------------------------------- Shamir shares in
 // Enter words -> "Shamir share": the shares one after another, each checked by
 // its own checksum, until enough are in; then they're combined and loaded.
+// A set of shares to enter, of `words` words each. From a page Scan read
+// (auto), the page's state stays: its words become the first share.
+static void shares_begin(int words, bool auto_found) {
+    shamir = true;
+    shamir_auto = auto_found;
+    shares = share_store;
+    shares_cap = SHARES_IN;
+    nshares = 0;
+    new_words = words == SLIP39_WORDS_256 ? SLIP39_WORDS_256 : SLIP39_WORDS_128;
+}
+
 void ui_shamir_entry(int words) {
     new_seed_wipe();
-    shamir = true;
-    new_words = words == SLIP39_WORDS_256 ? SLIP39_WORDS_256 : SLIP39_WORDS_128;
+    shares_begin(words, false);
     ui_goto(UI_ENTER_WORDS);
 }
+
+// "Scan next share": Scan seed, reading a share's written words.
+void ui_share_scan() {
+    if (ui_current() != UI_SHARE_ADDED || share_mismatch) return;
+    share_note = nullptr;
+    word_n = 0;
+    ui_goto(UI_SCAN_SEED);
+}
+static void share_scan_cb(lv_event_t *) { ui_share_scan(); }
 static void shamir_entry_cb(lv_event_t *) { ui_shamir_entry(SLIP39_WORDS_128); }
 
 void ui_share_next() {
@@ -1887,7 +1936,7 @@ static bool share_done() {
     }
     secure_zero(word_idx, sizeof(word_idx));
     word_n = 0;
-    Slip39Add r = slip39_add(shares, &nshares, SLIP39_MAX_SHARES, sh);
+    Slip39Add r = slip39_add(shares, &nshares, shares_cap, sh);
     secure_zero(&sh, sizeof(sh));
     share_note = r == SLIP39_DUPLICATE ? "This share is in already. Enter another one."
                  : r == SLIP39_OTHER_SET ? "This share is from another backup than the first."
@@ -1910,10 +1959,10 @@ static bool share_done() {
 static void build_share_added() {
     lv_obj_t *scr = screen();
     bool bad = share_note != nullptr;
-    lv_obj_align(icon_badge(scr, bad ? ICON_WARNING : ICON_CHECK, bad ? AMBER : GREEN, bad ? AMBER_DIM : GREEN_DIM, 56),
-                 LV_ALIGN_TOP_MID, 0, 28);
+    lv_obj_align(icon_badge(scr, bad ? ICON_WARNING : ICON_CHECK, bad ? AMBER : GREEN, bad ? AMBER_DIM : GREEN_DIM, 52),
+                 LV_ALIGN_TOP_MID, 0, 18);
     lv_obj_align(text(scr, share_mismatch ? "Shares don't match" : bad ? "Share not used" : "Share added",
-                      &rethink_24, TEXT), LV_ALIGN_TOP_MID, 0, 96);
+                      &rethink_24, TEXT), LV_ALIGN_TOP_MID, 0, 80);
     Slip39Progress p = slip39_progress(shares, nshares);
     char txt_share_note[96];
     if (bad) {
@@ -1927,9 +1976,19 @@ static void build_share_added() {
                  nshares == 1 ? "" : "s", p.groups_done, p.groups_needed);
     }
     lv_obj_t *t = para(scr, txt_share_note);   // counts and reasons, no seed material: copied is fine
-    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 136);
-    bottom_pair(btn_ghost(scr, "Cancel", to_home_cb, nullptr, TEXT),
-                btn_primary(scr, share_mismatch ? "Start over" : "Next share", share_next_cb));
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 116);
+    if (share_mismatch) {
+        bottom_pair(btn_ghost(scr, "Cancel", to_home_cb, nullptr, TEXT), btn_primary(scr, "Start over", share_next_cb));
+        show(scr);
+        return;
+    }
+    // The next share as the first came in: its written words scanned, or typed. As on Home.
+    lv_obj_t *type = btn_ghost(scr, ICON_KEYBOARD "   Type next share", share_next_cb, nullptr, TEXT);
+    lv_obj_set_height(type, 48);
+    lv_obj_set_style_bg_opa(type, LV_OPA_COVER, 0);
+    lv_obj_align(type, LV_ALIGN_BOTTOM_MID, 0, -40 - 48 - 8);
+    lv_obj_align(btn_primary(scr, ICON_CAMERA "   Scan next share", share_scan_cb), LV_ALIGN_BOTTOM_MID, 0, -40);
+    lv_obj_align(quiet_link(scr, "Cancel", to_home_cb, nullptr), LV_ALIGN_BOTTOM_MID, 0, -4);
     show(scr);
 }
 
@@ -2099,8 +2158,10 @@ static bool page_find_words() {
         for (int i = 0; i < page.n; i++) found += !page.words[i].guessed && !page.words[i].unsure;
         if (found > PAGE_CROWDED) { page_crowded = true; return false; }
         // nothing typed yet: 12 or 24 words, from how many are on the page
-        // (strays and a few unfound words either way)
-        if (!word_n) new_words = found > 16 ? 24 : 12;
+        // (strays and a few unfound words either way); a share 20 or 33,
+        // the first share's length after it
+        page_found = found;
+        if (!word_n && (!shamir || !nshares)) new_words = shamir ? (found > 26 ? 33 : 20) : found > 16 ? 24 : 12;
         for (int i = 0; i < page.n && ncands < PAGE_MAX_WORDS; i++)
             if (!page.words[i].guessed || word_n + found < new_words) {
                 int y0, y1;
@@ -2202,7 +2263,7 @@ static void page_list_add(int n, bool ok, int word) {
     }
     if (rows == LIST_ROWS) { lv_obj_delete(lv_obj_get_child(page_box, 0)); rows--; }
     for (int i = 0; i < rows; i++) lv_obj_set_y(lv_obj_get_child(page_box, i), i * 36);
-    lv_obj_t *l = text(page_box, ok ? seed_word(word) : "?", &mono_22, ok ? TEXT : AMBER, LV_TEXT_ALIGN_LEFT);
+    lv_obj_t *l = text(page_box, ok ? entry_word(word) : "?", &mono_22, ok ? TEXT : AMBER, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_size(l, CW - 2, 36);
     lv_obj_set_pos(l, 0, rows * 36);
     lv_obj_set_style_pad_left(l, 46, 0);
@@ -2262,6 +2323,29 @@ static void build_page_scene(lv_obj_t *scr) {
 }
 
 // Every piece found, in reading order (the camera is only offered before the first word).
+static void shares_begin(int words, bool auto_found);
+
+// Read against both lists: a share's page if more of its words were read for
+// sure as a share's (about half of them aren't BIP-39 words at all; a seed's
+// words that are also SLIP-39 words read for sure either way).
+static void page_pick_list() {
+    int sure_seed = 0, sure_share = 0;
+    for (int i = 0; i < ncands; i++) {
+        sure_seed += cands[i].ok;
+        sure_share += i < MAX_SLOTS && slots[i].typed;
+    }
+    if (sure_share > sure_seed) {
+        for (int i = 0; i < ncands; i++) {
+            bool in = i < MAX_SLOTS;
+            cands[i].word = int16_t(in ? slots[i].word : -1);
+            cands[i].ok = in && slots[i].typed;
+        }
+        shares_begin(page_found > 26 ? SLIP39_WORDS_256 : SLIP39_WORDS_128, true);
+    }
+    secure_zero(slots, sizeof(slots));
+    page_dual = false;
+}
+
 static void page_make_slots() {
     nslots = 0;
     page_review_y = 0;
@@ -2376,7 +2460,17 @@ static void page_tick(lv_timer_t *t) {
         // preview_image() took the reader's memory back: say so, not a list of unread words
         if (!word_reader_holds(preview_buf)) { page_fail("Reading stopped", "Hold still and try again"); return; }
         WordResult r;
-        cands[read_i].ok = word_reader_read(page_strip_buf, nullptr, &r);
+        if (page_dual) {
+            // the share's reading waits in slots (filled only after reading) until the list is picked
+            WordResult both[2];
+            bool sure[2];
+            word_reader_read_both(page_strip_buf, both, sure);
+            r = both[0];
+            cands[read_i].ok = sure[0];
+            if (read_i < MAX_SLOTS) slots[read_i] = {int16_t(both[1].word), -1, sure[1]};
+        } else {
+            cands[read_i].ok = word_reader_read(page_strip_buf, nullptr, &r);
+        }
         cands[read_i].word = int16_t(r.word);
         page_list_add(read_i + 1, cands[read_i].ok, r.word);
         read_i++;
@@ -2388,6 +2482,7 @@ static void page_tick(lv_timer_t *t) {
     page_timer = nullptr;
     secure_zero(page_strip_buf, sizeof(page_strip_buf));
     word_reader_free();
+    if (page_dual) page_pick_list();
     page_make_slots();
     ui_goto(UI_PAGE_REVIEW);
 }
@@ -2403,6 +2498,8 @@ bool ui_page_found_read() {
     if (ui_current() != UI_PAGE_FOUND || !ncands || page_err) return false;
     lv_obj_add_flag(preview_img, LV_OBJ_FLAG_HIDDEN);   // the reader takes preview_buf; the fade still draws this screen
     if (!word_reader_init(preview_buf)) { page_oom("Reader"); return false; }
+    word_reader_set_list(shamir ? WR_SLIP39 : WR_BIP39);
+    page_dual = !shamir;
     page_cut = false;
     ui_goto(UI_PAGE_READING);
     return true;
@@ -2448,6 +2545,15 @@ static int page_unknown() {
 // Exactly the backup's words, all known, and a valid checksum.
 static bool page_checksum_ok() {
     if (nslots != new_words || page_unknown()) return false;
+    if (shamir) {   // a share: its own checksum (three words)
+        uint16_t w[SLIP39_WORDS_256];
+        for (int i = 0; i < nslots; i++) w[i] = uint16_t(slots[i].word);
+        Slip39Share sh;
+        bool ok = slip39_decode(w, nslots, &sh);
+        secure_zero(w, sizeof(w));
+        secure_zero(&sh, sizeof(sh));
+        return ok;
+    }
     uint16_t idx[24];
     for (int i = 0; i < nslots; i++) idx[i] = uint16_t(slots[i].word);
     SeedEntropy e;
@@ -2501,7 +2607,7 @@ bool ui_page_confirm() {
     for (int i = 0; i < nslots; i++) word_idx[i] = uint16_t(slots[i].word);
     word_n = nslots;
     page_flow_wipe();
-    return load_words();
+    return shamir ? share_done() : load_words();   // a share joins the others, as typed
 }
 
 static void page_row_cb(lv_event_t *e) {
@@ -2648,7 +2754,7 @@ static void build_page_review() {
     int y = 0;
     for (int i = 0; i < nslots; i++, y += 36) {
         bool known = slots[i].word >= 0;
-        page_row(box, y, known ? seed_word(slots[i].word) : "?", known ? TEXT : AMBER, i + 1 < rows, page_row_cb,
+        page_row(box, y, known ? entry_word(slots[i].word) : "?", known ? TEXT : AMBER, i + 1 < rows, page_row_cb,
                  (void *)(intptr_t)i, true);
     }
     if (nslots < new_words) page_row(box, y, "+ add a word", TEXT_3, false, page_add_cb, nullptr, false);
@@ -2675,7 +2781,7 @@ static bool page_last_allowed(int i) { return (page_last_ok[i >> 3] >> (i & 7)) 
 // word read for sure (or typed) gets no offer: then a misread sits elsewhere,
 // and a word that fits would turn one wrong word into a valid seed with two.
 static int page_last_suggestion(const Slot &sl) {
-    if (open_slot != new_words - 1 || nslots != new_words || sl.piece < 0 || sl.word >= 0) return -1;
+    if (shamir || open_slot != new_words - 1 || nslots != new_words || sl.piece < 0 || sl.word >= 0) return -1;
     for (int i = 0; i < nslots - 1; i++) if (slots[i].word < 0) return -1;
     uint16_t idx[24], last[128];
     for (int i = 0; i < nslots; i++) idx[i] = uint16_t(slots[i].word < 0 ? 0 : slots[i].word);
@@ -2750,7 +2856,7 @@ static void build_page_word() {
         lv_obj_align(text(scr, "Typed", &inter_13, TEXT_3), LV_ALIGN_TOP_MID, 0, y + 12);
         y += 40;
     }
-    if (sl.word >= 0) lv_obj_align(text(scr, seed_word(sl.word), &mono_22, TEXT), LV_ALIGN_TOP_MID, 0, y + 8);
+    if (sl.word >= 0) lv_obj_align(text(scr, entry_word(sl.word), &mono_22, TEXT), LV_ALIGN_TOP_MID, 0, y + 8);
     else lv_obj_align(text(scr, "Couldn't read it", &inter_17_semi, AMBER), LV_ALIGN_TOP_MID, 0, y + 10);
     if (page_suggest_slot != open_slot) {
         page_suggest = -1;
@@ -2760,8 +2866,8 @@ static void build_page_word() {
     if (page_suggest >= 0 || guess >= 0) {
         lv_obj_align(text(scr, page_suggest >= 0 ? "This one fits the checksum:" : "Best guess, if it matches:",
                           &inter_13, TEXT_3), LV_ALIGN_TOP_MID, 0, y + 44);
-        lv_obj_t *b = page_suggest >= 0 ? btn_ghost(scr, seed_word(page_suggest), page_suggest_cb, nullptr, ACCENT)
-                                        : btn_ghost(scr, seed_word(guess), page_guess_cb, nullptr, ACCENT);
+        lv_obj_t *b = page_suggest >= 0 ? btn_ghost(scr, entry_word(page_suggest), page_suggest_cb, nullptr, ACCENT)
+                                        : btn_ghost(scr, entry_word(guess), page_guess_cb, nullptr, ACCENT);
         lv_obj_set_style_bg_color(b, ACCENT_DIM, 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
         lv_obj_align(b, LV_ALIGN_TOP_MID, 0, y + 64);
@@ -4110,7 +4216,7 @@ void ui_goto(UiScreen s) {
     if (s != UI_MULTISIG && !ms_confirmed) multisig_clear();
     if (s == UI_MULTISIG && !multisig_loaded()) s = UI_WALLET;
     // The new seed lives only inside its own flow: leaving it wipes everything.
-    if (!seed_entry_screen(s) && !backup_screen(s)) new_seed_wipe();
+    if (!seed_entry_screen(s) && !backup_screen(s) && !(s == UI_SCAN_SEED && shamir)) new_seed_wipe();
     bool needs_pending = backup_screen(s) && s != UI_BACKUP_BLOCK && s != UI_BACKUP_SCAN;
     bool needs_qr = s == UI_BACKUP_BLOCK || s == UI_BACKUP_SCAN;
     if ((needs_pending && !pending.len) || (needs_qr && (!pending.len || !qr_n))) { new_seed_wipe(); s = UI_HOME; }

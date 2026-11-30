@@ -53,7 +53,8 @@ signed with Sparrow, on mainnet too. The code hasn't been reviewed or audited.
    also be copied onto a paper QR card, square by square (Back up as QR).
    Or split a new seed into Shamir shares (SLIP-39) instead of words: any 2
    of 3 (or the split you pick) restore it, fewer reveal nothing, and the
-   seed itself is never shown; Enter words takes the shares back.
+   seed itself is never shown; Enter words or Scan (shares written by hand)
+   takes the shares back.
 2. Connect wallet (in Wallet options): show the public key as a QR, so
    Sparrow (or another wallet app) can set up a watch-only wallet that tracks
    your balance and builds transactions.

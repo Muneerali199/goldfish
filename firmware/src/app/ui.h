@@ -32,7 +32,9 @@
 //        -> dice rolls | coin flips -> (made up?) -> keep them apart -> each share's
 //        20 words, one share per screen -> Shares ready (fingerprint, not loaded) -> Home
 //   Enter words -> "Shamir share" (20 words, or 33) -> one screen per word -> Share added
-//        (k of t in) -> Next share ... -> the t-th share combines them -> Wallet
+//        (k of t in) -> Type next share | Scan next share ... -> the t-th share combines them -> Wallet
+//   Home -> Scan -> a share written by hand (its words read as SLIP-39's) -> Words found ->
+//        Check words -> Matches my backup -> Share added -> Scan next share -> ...
 //        (no Back up as QR: the shares are the backup)
 //   Home -> tap the version -> Update firmware? -> Restart: the board's ROM
 //        bootloader, a USB drive for firmware.uf2 (only with no seed loaded)
@@ -109,7 +111,8 @@ void ui_backup_words_done();   // "Written down" on the words list (or "Next sha
 void ui_shamir_set(int threshold, int count);   // the steppers on Shamir shares: needed, total
 void ui_shamir_create(bool dice);   // "Dice" / "Coins" there
 void ui_shamir_entry(int words);    // Enter words -> "Shamir share": 20 or 33 words a share
-void ui_share_next();               // "Next share" (or "Start over") on Share added
+void ui_share_next();               // "Type next share" (or "Start over") on Share added
+void ui_share_scan();               // "Scan next share" there: Scan seed, reading a share's written words
 // The backup QR as drawn on screen (qrcodegen buffer), nullptr if none. For
 // the simulator, which scans exactly this as the hand-made card.
 const uint8_t *ui_backup_qr();

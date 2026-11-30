@@ -94,7 +94,7 @@ words; a 24-word backup taps "24 words" on the first word. The keyboard only off
 word, only words with a valid checksum. The seed loads right away. "Shamir
 share" on the first word takes a Shamir backup instead (below).
 
-Experimental: Scan seed reads a handwritten backup, on any paper (plain, ruled, a printed card; one or more
+Experimental: Scan seed reads a handwritten backup (a seed's words, or a Shamir share's: see Shamir shares), on any paper (plain, ruled, a printed card; one or more
 columns; numbered or not). A SeedQR is also read, as soon as it is in view. For written
 words, fit the page in view and hold still: after about 4 seconds with no QR
 finder pattern in view and at least 8 words found on the preview (checked at
@@ -249,6 +249,19 @@ shown, as words or as a QR, and isn't loaded.
   (20,000 PBKDF2-HMAC-SHA256 rounds), no SLIP-39 passphrase on the shares
   themselves: a passphrase is applied afterwards like any other (Passphrase in
   Wallet options), as SLIP-39's own passphrase.
+
+Scan reads shares written by hand, as it reads a written seed (Scan seed,
+below): the same picture, Words found, Check words and fixing a word. Each
+word's picture is read against both word lists from one pass of the network
+(it spells letters, so it reads SLIP-39's words as well as BIP-39's); the page
+is a share's if more of its words were read for sure as a share's. About half
+of SLIP-39's words aren't BIP-39 words; one on both lists reads the same
+either way. A share's page then gives 20 words (33 if more than 26 were
+found), its checksum gates "Matches my backup", and no last word is offered to
+fit the checksum. "Matches my backup" adds the share like a typed one; Share
+added offers "Scan next share" (reading only SLIP-39's words; a SeedQR there
+is refused) or "Type next share". Shares in come out of their own store (up to
+8 a set): the page reader needs its buffers between shares.
 
 Enter words -> "Shamir share" takes shares one after another (20 words; "33
 words" on the first word for a 256-bit secret). Every word is offered, not
@@ -454,7 +467,8 @@ pio test -e test
   wallet with and without a passphrase
 - Word reader: the integer network bit for bit against `handwriting/export_words.py`,
   log-probabilities and words read for synthetic strips, a ruled-out word never
-  picked, a blank strip read as no word
+  picked, a blank strip read as no word; both lists read from one pass, the
+  same BIP-39 word as alone, SLIP-39's list giving its own indexes
 - Page reader: a synthetic photo (`sim/samples/handwritten_page.png`, made by
   `handwriting/make_page.py`) of 24 numbered words in two offset columns on ruled
   paper, tilted: every word offered is right and in reading order, at least 20
@@ -523,6 +537,11 @@ before finalizing the transaction. Coins are made up; nothing is broadcast.
   starts on the back button, which isn't pressed), not from one further down,
   and closes from a tap below it (which doesn't reach the screen under it) or
   a drag back up
+- Written shares: SLIP-39's 2-of-3 vector written by hand on two pages, read
+  on Home's Scan as a share (not a seed), the unread words fixed on Check
+  words (best guess or SLIP-39's keyboard), the second page from "Scan next
+  share", loading the reference code's wallet; a SeedQR refused on Scan share
+  and Back to the shares so far; the demo seed's page still a seed
 - Shamir shares: 2 of 3 and 3 of 5 made from dice, every share combined in
   Trezor's reference code (`shamir-mnemonic`) to the rolls' secret and the
   fingerprint on Shares ready; shares typed back in loading that wallet with

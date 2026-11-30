@@ -112,7 +112,7 @@ def test_enter_shares_loads_wallet(dev):
     enter_share(dev, shares[2], first=True)
     assert dev.screen == "SHARE_ADDED"
     assert "1 of 2 shares in" in dev.text()
-    dev.tap("Next share")
+    dev.tap("Type next share")
     type_words(dev, shares[0])
     assert dev.screen == "WALLET", dev.text()
     assert fingerprint_on_screen(dev) == fp
@@ -123,7 +123,7 @@ def test_enter_shares_loads_wallet(dev):
 def test_reference_shares_load(dev):
     """Shares made elsewhere (SLIP-39's vector, as Trezor makes them)."""
     enter_share(dev, VECTOR_SHARES[1], first=True)
-    dev.tap("Next share")
+    dev.tap("Type next share")
     type_words(dev, VECTOR_SHARES[0])
     assert dev.screen == "WALLET", dev.text()
     assert fingerprint_on_screen(dev) == fingerprint(shamir_mnemonic.combine_mnemonics(VECTOR_SHARES))
@@ -140,13 +140,13 @@ def test_wrong_word_caught(dev):
 
 def test_same_share_twice_and_other_backup(dev):
     enter_share(dev, VECTOR_SHARES[0], first=True)
-    dev.tap("Next share")
+    dev.tap("Type next share")
     type_words(dev, VECTOR_SHARES[0])
     assert dev.screen == "SHARE_ADDED" and "in already" in dev.text()
-    dev.tap("Next share")
+    dev.tap("Type next share")
     other = shamir_mnemonic.generate_mnemonics(1, [(2, 3)], bytes(16))[0][0]
     type_words(dev, other)
     assert dev.screen == "SHARE_ADDED" and "another backup" in dev.text()
-    dev.tap("Next share")
+    dev.tap("Type next share")
     type_words(dev, VECTOR_SHARES[1])
     assert dev.screen == "WALLET"
