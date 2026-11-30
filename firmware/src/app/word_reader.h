@@ -24,6 +24,8 @@
 #define WR_C 39             // blank, A-Z, 0-9, '.', ')'
 #define WR_MIN_MARGIN 5.0f  // natural log: the word must be ~150x likelier than the next
 #define WR_TOPK 32          // most candidates word_reader_top gives
+#define WR_RETRY_MARGIN 2.0f  // a lead this big but under WR_MIN_MARGIN: read again, the strip moved
+#define WR_RETRY_SHIFT 2      // ... by 1 to this many rows up and down
 
 struct WordResult {
     int word;       // BIP-39 index of the best word, -1 if none
@@ -39,7 +41,10 @@ void word_reader_free();
 bool word_reader_holds(const void *lend);   // initialised with this loan
 
 // allowed: which word indexes may be picked (nullptr = all). True when the
-// best word leads by WR_MIN_MARGIN; out is filled either way.
+// best word leads by WR_MIN_MARGIN, or, leading by WR_RETRY_MARGIN, stays the
+// best word with the strip moved up and down by up to WR_RETRY_SHIFT rows and
+// leads by WR_MIN_MARGIN on average over those reads (four more passes of the
+// network, ~3.4 s on the board). out is filled from the first read either way.
 bool word_reader_read(const uint8_t *strip, bool (*allowed)(int), WordResult *out);
 
 // The k (2..WR_TOPK) likeliest words for a strip, best first: their indexes

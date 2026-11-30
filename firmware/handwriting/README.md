@@ -120,6 +120,19 @@ plus `issues.jsonl`. After a reader change, `capture.py --redraw <that folder>`
 reads the shots again, redraws them and writes a `labels.json`, so
 `eval_pages.py <that folder>` scores them.
 
+`board_cli` finds the words on the board's own still when a shot has one
+(`<name>_still.png` next to `<name>_zoom.png`, or the same name under `still/`
+for one under `zoom/`), as the board does, and measures the bands' shift to
+it; without one it shrinks the sharp picture. camdump takes the sharp picture
+in fixed 60-row bands, one frame each, while the signer starts a band at each
+word: if the card moved, a word on a seam is cut from two frames, which never
+happens on the board.
+
+On the 4 W01 issue shots of 2026-11-29 (48 words, a hand-written card) the
+reader gets 48 right in their slots, 0 wrong (main before this: 47); on the 52
+bright board shots of the P and F cards, 453 of 624 listed words are right (was
+437) with the same 5 wrong.
+
 ## Where it stands
 
 `model/words.pt` was fine-tuned in two runs of 20k steps from the

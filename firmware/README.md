@@ -109,7 +109,7 @@ then takes one picture and finds the words (`src/app/page_reader.cpp`: the paper
 brightness, how dark the page's darkest strokes are (so a hard pencil or a thin pen
 still counts as ink, in a washed-out picture too), the photo's tilt, ruled and margin lines erased, the letter height (the median
 blob's, each blob counted by its ink, so a blurry still's camera grain doesn't
-shrink it until real letters count as too tall), blobs of ink grouped into words, a row number joined to its word, the corners and edges of
+shrink it until real letters count as too tall), blobs of ink grouped into words (a letter run into a card's rounded corner at the picture's edge widens its word but doesn't make it taller), a row number joined to its word, the corners and edges of
 a card or page on a dark table (and the table itself, darker bands on it
 included) and a heading over the list (a printed card's
 "FINGERPRINT" label, a title) left out, reading order by columns then rows, a column starting where several words start: columns are left-aligned, so a long word under the next column, a word broken into pieces, printed row numbers that stick to some words and not others, two words run together across a column, a title centred over the list and a fingerprint written above it move no word out of its slot), takes a second picture twice as sharp while you hold still (about
@@ -134,7 +134,10 @@ from AI-generated photos of written seeds by `handwriting/train_words.py` and ex
 see `handwriting/README.md`,
 gives letter probabilities across the word; every BIP-39 word and its first 4
 letters is scored by its best path through them, and the best is offered only
-if it clearly beats the next).
+if it clearly beats the next; one that leads but not clearly is read four more
+times with the strip moved one and two rows up and down, and counts if every
+read picks it and it clearly leads on average: about 3.4 seconds more for each
+such word).
 
 Then Check words lists the words found, in order, with "?" where one couldn't
 be read (a piece as narrow as a stray, kept for a short word that reaches up

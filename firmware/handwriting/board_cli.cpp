@@ -8,15 +8,20 @@
 // in bands of the size the board's heap allows (page_band_alloc), as page_band does: page_band_shift, page_band_refine (kept only if
 // it doesn't leave the band), page_strip_band, kept in the still's memory
 // (page_store: a strip past its 2x240x180 bytes is lost, read as blank
-// paper). No hand movement between the two pictures. Guessed rows (gaps in a column) are listed only when words
+// paper). No hand movement between the two pictures (but see the board still below). Guessed rows (gaps in a column) are listed only when words
 // are missing, as page_find_words does. Same JSON lines as page_cli, the
 // words the device lists, corners in the original image's pixels; "zoom" is
 // the 2x picture's pixels per image pixel. An empty window (0 0 0 0) is the
 // whole image, fitted as the simulator does.
+// A board shot (capture.py) also has the board's own still, taken a moment
+// before the bands: <name>_still.png next to <name>_zoom.png, or the same name
+// under still/ for one under zoom/. When it's there (240x180), the words are
+// found on it, as on the board, and the bands' shift to it is measured.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 #include "page_reader.h"
 #include "qrscan.h"
 #include "seed_create.h"
@@ -53,6 +58,15 @@ int main(int argc, char **argv) {
         fit(win, cw, ch, zoomed, ZW, ZH);
         fit_still(zoomed, still, SW, SH, CAM_ZOOM);
         free(win);
+        std::string sp = argv[a];
+        size_t k = sp.rfind("_zoom.png");
+        if (k != std::string::npos) sp.replace(k, 9, "_still.png");
+        else if ((k = sp.rfind("/zoom/")) != std::string::npos) sp.replace(k, 6, "/still/");
+        else sp.clear();
+        int stw, sth, stn;
+        uint8_t *st = sp.empty() ? nullptr : stbi_load(sp.c_str(), &stw, &sth, &stn, 1);
+        if (st && stw == SW && sth == SH) memcpy(still, st, SW * SH);
+        if (st) stbi_image_free(st);
         float s = fminf((float)ZW / cw, (float)ZH / ch);
         float ox = (ZW - int(cw * s)) / 2, oy = (ZH - int(ch * s)) / 2;
 

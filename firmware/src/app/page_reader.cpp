@@ -468,6 +468,18 @@ bool page_find(const uint8_t *gray, int w, int h, Page *page) {
             // every letter next to the dark table: the page's edge or a shadow
             // along it (not straight along the rows, so not erased as a line)
             if (!off_table) continue;
+            // A letter at the picture's border that is far taller than a letter
+            // is a letter joined to the page's edge or a card's rounded corner:
+            // it widens the word but doesn't set its height (the strip would
+            // be twice as tall, the word half its size in it).
+            int tv0 = INT32_MAX, tv1 = -1;
+            for (int j = 0; j < nl; j++) {
+                const Blob &q = letters[j];
+                if (lfind(j) != i || (q.v1 - q.v0 + 1 > lh * 9 / 5 && at_edge(q, true, BLK / 2))) continue;
+                if (q.v0 < tv0) tv0 = q.v0;
+                if (q.v1 > tv1) tv1 = q.v1;
+            }
+            if (tv1 >= 0) wb.v0 = int16_t(tv0), wb.v1 = int16_t(tv1);
             int ww = wb.u1 - wb.u0 + 1, wh = wb.v1 - wb.v0 + 1;
             if (ww < lh * 8 / 10 || wh < lh / 2) continue;   // a lone speck or dash
             PageWord &pw = page->words[page->n++];

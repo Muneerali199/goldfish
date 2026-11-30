@@ -69,19 +69,22 @@ static int kth(const uint16_t *hist, int k) {
 
 // Ink high, paper (the median) 0, the 99th percentile of ink 4096. Integer
 // maths only, the same as qnormalise() in export_words.py. Row y goes to
-// in + y * stride.
-static void normalise(const uint8_t *strip, int16_t *in, int stride) {
+// in + y * stride. shift: the strip moved up by that many rows (down if
+// negative), its edge row repeated, as if cut that much lower.
+static void normalise(const uint8_t *strip, int16_t *in, int stride, int shift = 0) {
     const int n = WR_H * WR_W;
+    auto row = [&](int y) { y += shift; return strip + (y < 0 ? 0 : y >= WR_H ? WR_H - 1 : y) * WR_W; };
     static uint16_t hist[256];
     memset(hist, 0, sizeof(hist));
-    for (int i = 0; i < n; i++) hist[255 - strip[i]]++;
+    for (int y = 0; y < WR_H; y++)
+        for (int x = 0; x < WR_W; x++) hist[255 - row(y)[x]]++;
     int64_t paper2 = kth(hist, n / 2 - 1) + kth(hist, n / 2);
     int64_t lo = kth(hist, 6081), hi = kth(hist, 6082);   // 99th percentile: 0.99 * 6143 = 6081.57
     int64_t top200 = 2 * (lo * 100 + 57 * (hi - lo)) - 100 * paper2;
     if (top200 < 16 * 200) top200 = 16 * 200;
     for (int y = 0; y < WR_H; y++)
         for (int x = 0; x < WR_W; x++) {
-            int64_t num = (2 * (int64_t)(255 - strip[y * WR_W + x]) - paper2) * 100 * 4096;
+            int64_t num = (2 * (int64_t)(255 - row(y)[x]) - paper2) * 100 * 4096;
             int64_t q = floor_div(2 * num + top200, 2 * top200);
             in[y * stride + x] = int16_t(q < -2048 ? -2048 : q > 6144 ? 6144 : q);
         }
@@ -271,10 +274,10 @@ static void conv1d(const int16_t *in, const int8_t *wt, const int32_t *bias, con
     halves(conv1d_part<CI>, in, wt, bias, mult, shift, co, out);
 }
 
-void word_reader_logp(const uint8_t *strip, float *logp, int16_t *t2) {
+static void logp_shifted(const uint8_t *strip, int shift, float *logp, int16_t *t2) {
     constexpr int S = STRIDE(WR_T);
     memset(buf_a, 0, sizeof(int16_t) * LAYER(1, WR_H, WR_W));
-    normalise(strip, buf_a + STRIDE(WR_W) + PAD, STRIDE(WR_W));
+    normalise(strip, buf_a + STRIDE(WR_W) + PAD, STRIDE(WR_W), shift);
     conv2d<32, 192, WM_B1_CI, 2, 2>(buf_a, wm_b1_w, wm_b1_b, wm_b1_m, wm_b1_s, WM_B1_CO, buf_b);
     conv2d<16, 96, WM_B2_CI, 2, 2>(buf_b, wm_b2_w, wm_b2_b, wm_b2_m, wm_b2_s, WM_B2_CO, buf_a);
     conv2d<8, 48, WM_B3_CI, 2, 1>(buf_a, wm_b3_w, wm_b3_b, wm_b3_m, wm_b3_s, WM_B3_CO, buf_b);
@@ -300,6 +303,8 @@ void word_reader_logp(const uint8_t *strip, float *logp, int16_t *t2) {
     }
     secure_zero(buf_a, sizeof(int16_t) * BUF_A);
 }
+
+void word_reader_logp(const uint8_t *strip, float *logp, int16_t *t2) { logp_shifted(strip, 0, logp, t2); }
 
 // ---------------------------------------------------------------- words
 #define NO_SCORE -1e30f
@@ -519,6 +524,24 @@ bool word_reader_read(const uint8_t *strip, bool (*allowed)(int), WordResult *ou
     static_assert(sizeof(float) * WR_T * WR_C <= sizeof(int16_t) * BUF_B, "logp doesn't fit in buf_b");
     word_reader_logp(strip, logp, nullptr);
     word_reader_decode(logp, allowed, out);
+    bool ok = out->word >= 0 && out->margin >= WR_MIN_MARGIN;
+    // Not quite sure: a strip cut a row or two higher or lower can read
+    // clearly, or not at all (the board's strips land a few pixels off the
+    // word). Read it moved by 1 and 2 rows each way: the word counts if every
+    // read picks it and they lead by WR_MIN_MARGIN on average.
+    if (!ok && out->word >= 0 && out->margin >= WR_RETRY_MARGIN) {
+        float sum = out->margin;
+        bool same = true;
+        for (int d = -WR_RETRY_SHIFT; d <= WR_RETRY_SHIFT && same; d++) {
+            if (!d) continue;
+            WordResult r;
+            logp_shifted(strip, d, logp, nullptr);
+            word_reader_decode(logp, allowed, &r);
+            same = r.word == out->word;
+            sum += r.margin;
+        }
+        ok = same && sum / (2 * WR_RETRY_SHIFT + 1) >= WR_MIN_MARGIN;
+    }
     secure_zero(logp, sizeof(float) * WR_T * WR_C);
-    return out->word >= 0 && out->margin >= WR_MIN_MARGIN;
+    return ok;
 }
