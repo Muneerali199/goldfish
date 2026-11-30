@@ -22,7 +22,7 @@
 #define WR_W 192
 #define WR_T 48             // steps across the strip
 #define WR_C 39             // blank, A-Z, 0-9, '.', ')'
-#define WR_MIN_MARGIN 5.0f  // natural log: the word must be ~150x likelier than the next
+#define WR_MIN_MARGIN 6.0f  // natural log: the word must be ~400x likelier than the next
 #define WR_TOPK 32          // most candidates word_reader_top gives
 #define WR_RETRY_MARGIN 2.0f  // a lead this big but under WR_MIN_MARGIN: read again, the strip moved
 #define WR_RETRY_SHIFT 2      // ... by 1 to this many rows up and down

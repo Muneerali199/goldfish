@@ -187,7 +187,34 @@ def gpu_normalise(x):
     return (a / top).clamp(-0.5, 1.5).view(x.shape)
 
 
-def saved_batches(dirs, dev, batch=256):
+def degrade(x, share):
+    """The board camera on a share of a batch of uint8 strips: softer (blur,
+    fewer pixels), fainter ink, grain. Strips cut from photos are sharper and
+    cleaner than what the board's 480x360 picture gives."""
+    n = int(x.shape[0] * share)
+    if n == 0:
+        return x
+    a = x[:n].float()[:, None]
+    f = float(np.random.uniform(1.0, 2.2))   # fewer pixels, then back
+    if f > 1.05:
+        h, w = a.shape[2:]
+        a = F.interpolate(F.interpolate(a, size=(max(8, int(h / f)), max(16, int(w / f))), mode="area"),
+                          size=(h, w), mode="bilinear", align_corners=False)
+    sig = float(np.random.uniform(0.3, 1.3))
+    k = torch.arange(-3, 4, device=x.device, dtype=torch.float32)
+    k = torch.exp(-k * k / (2 * sig * sig)); k = k / k.sum()
+    a = F.conv2d(F.pad(a, (3, 3, 0, 0), mode="replicate"), k.view(1, 1, 1, 7))
+    a = F.conv2d(F.pad(a, (0, 0, 3, 3), mode="replicate"), k.view(1, 1, 7, 1))
+    paper = torch.quantile(a.flatten(1), 0.5, dim=1).view(-1, 1, 1, 1)
+    fade = torch.empty(n, 1, 1, 1, device=x.device).uniform_(0.35, 1.0)
+    a = paper - (paper - a) * fade
+    a = a + torch.randn_like(a) * torch.empty(n, 1, 1, 1, device=x.device).uniform_(1.0, 8.0)
+    x = x.clone()
+    x[:n] = a[:, 0].clamp(0, 255).round().to(x.dtype)
+    return x
+
+
+def saved_batches(dirs, dev, batch=256, degrade_share=0.0):
     """Batches from gen_strips.py / page_strips.py outputs. Each dir may end in
     ":share" (e.g. data/strips_gpt:0.3): that share of every batch comes from
     it; dirs without one split the rest."""
@@ -208,8 +235,11 @@ def saved_batches(dirs, dev, batch=256):
             idx = torch.randint(0, len(x), (n,), device=dev)
             xs.append(x[idx]), ys.append(y[idx]), lens.append(ln[idx])
         x, y, lens = torch.cat(xs), torch.cat(ys), torch.cat(lens)
-        keep = torch.arange(y.shape[1], device=dev)[None, :] < lens[:, None]
-        yield gpu_normalise(x)[:, None], y[keep], lens
+        perm = torch.randperm(len(x), device=dev)
+        x, y_rows, lens = x[perm], y[perm], lens[perm]
+        x = degrade(x, degrade_share)
+        keep = torch.arange(y_rows.shape[1], device=dev)[None, :] < lens[:, None]
+        yield gpu_normalise(x)[:, None], y_rows[keep], lens
 
 
 def main():
@@ -219,12 +249,14 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--eval", nargs="*", default=[])
     ap.add_argument("--steps", type=int, default=20000)
-    ap.add_argument("--margin", type=float, default=5.0)
+    ap.add_argument("--margin", type=float, default=6.0)
     ap.add_argument("--eval-only", action="store_true")
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--viterbi", action="store_true", help="best-path word scores, as in the firmware")
     ap.add_argument("--data", nargs="*", help="directories from gen_strips.py / page_strips.py (dir[:share]): train on them, on the GPU, instead of drawing strips")
     ap.add_argument("--init", help="start from these weights (e.g. model/words.pt) instead of from scratch")
+    ap.add_argument("--degrade", type=float, default=0.0, help="with --data: share of each batch made to look like the board camera's strips")
+    ap.add_argument("--lr", type=float, default=3e-3, help="peak learning rate (lower to fine-tune gently)")
     args = ap.parse_args()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     os.makedirs(args.out, exist_ok=True)
@@ -249,13 +281,13 @@ def main():
         net.load_state_dict(torch.load(args.init, map_location=dev))
     print("params", sum(p.numel() for p in net.parameters()))
     if args.data:
-        dl = saved_batches(args.data, dev)
+        dl = saved_batches(args.data, dev, degrade_share=args.degrade)
     else:
         fonts = sorted(glob.glob(os.path.join(args.fonts, "*.ttf")))
         dl = torch.utils.data.DataLoader(Stream(args.emnist, fonts, 1), batch_size=256, num_workers=6,
                                          collate_fn=collate, persistent_workers=True, prefetch_factor=4)
     opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=args.steps)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=args.steps)
     ctc = nn.CTCLoss(blank=0, zero_infinity=True)
     t0 = time.time()
     for step, (x, y, ylen) in enumerate(dl):

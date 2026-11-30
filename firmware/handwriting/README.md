@@ -130,9 +130,9 @@ happens on the board.
 
 On the 4 W01 issue shots of 2026-11-29 (48 words, a hand-written card) the
 reader gets 48 right in their slots, 0 wrong (main before this: 47). On the 52
-bright board shots of the P and F cards, 462 of 624 listed words are right (was
-437), 4 offered words aren't on the card (was 5), and 290 sit in their slot (was
-275). Read from the PDF itself, the 24 P cards give 246 of 288, so the rest is
+bright board shots of the P and F cards, 464 of 624 listed words are right (was
+437) and 17 cards whole (was 10), with 4 offered words not on the card (was 5).
+Read from the PDF itself, the 24 P cards give 243 of 288, 0 wrong, so the rest is
 mostly the reader, not the camera: cursive fonts, a thin ballpoint (F03, F04),
 and P14's last column, outside the picture as it was shot. On these shots the
 board's own still puts far fewer words in their slot than a still shrunk from
@@ -141,7 +141,23 @@ weak spot.
 
 ## Where it stands
 
-`model/words.pt` was fine-tuned in two runs of 20k steps from the
+The current `model/words.pt` (2026-11-30) is the model below fine-tuned once
+more, 20k steps at a peak learning rate of 5e-4, on the same 60/40 mix with 30%
+of each batch made to look like the board camera's strips (`--degrade 0.3`:
+fewer pixels, blur, fainter ink, grain), and the firmware's bar raised from a
+lead of 5 to 6 (`WR_MIN_MARGIN`): the new model is surer of itself, and at 5 it
+read "5 word" as "sword" on a board shot. End to end on the board's path,
+against the model below at a lead of 5: board shots 464 of 624 right (was
+462), the PDF cards 243 of 288 with 0 wrong (was 246, 2 wrong), `val` 1,317
+right with 2 wrong (was 1,350, 7 wrong), the 9 real photos 119 with 0 wrong
+(was 125, 1 wrong). It reads about as much, and offers far fewer wrong words.
+
+```bash
+$CAP uv run --with-requirements requirements.txt python train_words.py --data data/strips:0.6 data/strips_gpt:0.4 \
+    --init model/words.pt --steps 20000 --degrade 0.3 --lr 5e-4 --viterbi --eval data/seedimgs --out data/wordmodel
+```
+
+Before that, `model/words.pt` was fine-tuned in two runs of 20k steps from the
 synthetic-only model: 60% synthetic strips (run 2 adding the 402 Google
 handwriting fonts Haller lists, and whole-word script drawing) and 40% strips
 cut from the gptimage2 `train` pages (`page_strips.py`). Word level, int8, at
