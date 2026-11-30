@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rethink+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  /* The Dove page: the landing page's tokens and nav (landing/index.html), Dove's blue from landing/brand.css. */
+  /* The Dove page: the landing page's tokens (landing/index.html), nav from layout/, Dove's blue from landing/brand.css. */
   :root {
     --bg: #FFFFFF; --raised: #EDF2F4; --line: #D9E2E6;
     --text: #14222B; --muted: #5A6B75; --faint: #75858E; --accent: #C2501A; --blue: #0A7ED0;
@@ -41,29 +41,7 @@
   .lede { color: var(--muted); max-width: 52ch; margin-top: 14px; font-size: 19px; }
   code, pre { font-family: var(--mono); }
 
-  nav { display: flex; align-items: center; gap: 4px; height: 64px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em;
-           color: inherit; text-decoration: none; }
-  .brand svg { width: 40px; height: 23px; }
-  /* "What's new?": a thought from the fish in the logo, as on the screensaver (ui.cpp) and /changelog/ */
-  .thought { display: flex; align-items: center; gap: 3px; margin: 0 auto 0 6px; text-decoration: none; color: var(--text);
-             animation: thought-bob 4s ease-in-out infinite; }
-  .thought i { flex: none; border: 1.5px solid #B9C4CA; border-radius: 50%; }
-  .thought i:nth-of-type(1) { width: 5px; height: 5px; translate: 0 5px; }
-  .thought i:nth-of-type(2) { width: 8px; height: 8px; translate: 0 1px; }
-  .thought span { margin-left: 2px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg);
-                  font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: 0 2px 10px rgba(20, 34, 43, .06);
-                  transition: border-color .15s, box-shadow .15s; }
-  .thought:hover span { border-color: #B9C4CA; box-shadow: 0 4px 14px rgba(20, 34, 43, .12); }
-  @keyframes thought-bob { 50% { translate: 0 -3px; } }
-  @media (prefers-reduced-motion: reduce) { .thought { animation: none; } }
-  @media (max-width: 520px) { .thought { display: none; } }
-  nav a.link { color: var(--muted); font-size: 15px; font-weight: 500; text-decoration: none; padding: 8px 12px; border-radius: 8px; }
-  nav a.link:hover, nav a.link.here { color: var(--text); background: var(--raised); }
-  nav a.link.try { background: var(--text); color: var(--bg); font-weight: 600; margin-left: 8px; }
-  nav a.link.try:hover { opacity: .88; }
-  nav a.link svg { width: 20px; height: 20px; display: block; }
-  @media (max-width: 640px) { nav a.link.wide { display: none; } }
+  /* layout:css */
 
   /* hero */
   .hero { text-align: center; padding: 56px 0 0; }
@@ -115,56 +93,11 @@
   .split li { margin: 6px 0; }
   @media (max-width: 760px) { .split { grid-template-columns: 1fr; gap: 24px; } }
 
-  /* as the landing page's footer */
-  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--faint); font-size: 14px; }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
-  footer a { color: inherit; }
-  footer a:hover { color: var(--text); }
 </style>
 </head>
 <body>
 
-<header class="wrap">
-  <nav>
-    <a class="brand" href="../">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 94 54" aria-hidden="true">
-        <rect x="20" y="0" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="30" y="0" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="40" y="0" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="50" y="0" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="40" y="10" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="50" y="10" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="60" y="10" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="80" y="10" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="0" y="20" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="40" y="20" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="50" y="20" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="60" y="20" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="70" y="20" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="40" y="30" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="50" y="30" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="60" y="30" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="80" y="30" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="20" y="40" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="30" y="40" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="40" y="40" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="50" y="40" width="9" height="9" rx="2" fill="#FF7A2F"/>
-        <rect x="10" y="10" width="29" height="29" rx="3" fill="#14222B"/>
-        <rect x="15" y="15" width="19" height="19" rx="1.5" fill="#FFFFFF"/>
-        <rect x="20" y="20" width="9" height="9" rx="1" fill="#14222B"/>
-      </svg>
-      goldfish
-    </a>
-    <a class="thought" href="../changelog/"><i></i><i></i><span>What's new?</span></a>
-    <a class="link wide" href="../#how">How it works</a>
-    <a class="link wide" href="../#build">Build one</a>
-    <a class="link wide here" href="./" aria-current="page">Wallet</a>
-    <a class="link try" href="../#plug">Try it</a>
-    <a class="link" href="https://github.com/reneaaron/goldfish" aria-label="GitHub">
-      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49l-.01-1.9c-2.78.62-3.37-1.21-3.37-1.21-.46-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.9 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.96c.85 0 1.71.12 2.51.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9l-.01 2.82c0 .27.18.59.69.49A10.03 10.03 0 0 0 22 12.25C22 6.58 17.52 2 12 2z"/></svg>
-    </a>
-  </nav>
-</header>
+<!-- layout:header -->
 
 <main>
   <div class="wrap hero">
@@ -227,11 +160,6 @@
 
 </main>
 
-<footer>
-  <div class="wrap">
-    <span>Dove is an early preview, not for real funds yet.</span>
-    <span><a href="https://github.com/reneaaron/goldfish/tree/main/companion">GitHub</a></span>
-  </div>
-</footer>
+<!-- layout:footer -->
 </body>
 </html>
