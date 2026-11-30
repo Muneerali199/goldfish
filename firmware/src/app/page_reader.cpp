@@ -190,7 +190,10 @@ static float line_up_score(const int16_t *pts, int n, float a, int32_t *bins, in
     return sc;
 }
 
-// The tilt (radians, within +-15 degrees) at which the ink's rows are sharpest.
+#ifndef PAGE_MAX_TILT
+#define PAGE_MAX_TILT 25   // degrees either way the rows may run
+#endif
+// The tilt (radians, within +-PAGE_MAX_TILT degrees) at which the ink's rows are sharpest.
 static float find_tilt() {
     int total = 0;
     for (int y = 0; y < H; y += 2)
@@ -208,7 +211,7 @@ static float find_tilt() {
             for (int x = 0; x < W && n < MAX_POINTS; x += stride)
                 if (ink(x, y)) { pts[2 * n] = int16_t(x); pts[2 * n + 1] = int16_t(y); n++; }
         float best = -1;
-        for (float d = -15; d <= 15.01f; d += 0.5f) {
+        for (float d = -PAGE_MAX_TILT; d <= PAGE_MAX_TILT + 0.01f; d += 0.5f) {
             float sc = line_up_score(pts, n, d * (float)M_PI / 180, bins, nb);
             if (sc > best) { best = sc; best_a = d; }
         }
