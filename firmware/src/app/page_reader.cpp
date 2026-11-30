@@ -228,6 +228,12 @@ static float find_tilt() {
 // Runs of ink along the map's rows, joined into blobs (letters, or letters
 // that touch), then blobs into words.
 #define MAX_LETTERS 3000
+#ifndef PAGE_SPLIT_W
+#define PAGE_SPLIT_W 8   // a piece this many letter heights wide is words run together
+#endif
+#ifndef PAGE_SPLIT_MIN
+#define PAGE_SPLIT_MIN 8  // ... cut only into parts this many half letter heights wide
+#endif
 #define MAX_HS 1024
 struct Run { int16_t u0, u1, v; int parent; };
 struct Blob { int16_t u0, v0, u1, v1; int n; };
@@ -449,6 +455,51 @@ bool page_find(const uint8_t *gray, int w, int h, Page *page) {
             }
             return false;
         };
+        // A piece far wider than any word (8 letters and a row number) is
+        // words run together: columns set close, a row number right after
+        // the word before it ("ADAPT 5) RELY"). Cut it at its widest gaps
+        // until every part is a word's width.
+        if (int *ord = (int *)malloc(sizeof(int) * (2 * nl + 1))) {
+            int *cut = ord + nl;
+            const int maxw = lh * PAGE_SPLIT_W, minw = lh * PAGE_SPLIT_MIN / 2;
+            for (int r = 0; r < nl; r++) {
+                if (lfind(r) != r) continue;
+                int m = 0, lo = letters[r].u0, hi = letters[r].u1;
+                for (int j = 0; j < nl; j++)
+                    if (lfind(j) == r) {
+                        ord[m++] = j;
+                        if (letters[j].u0 < lo) lo = letters[j].u0;
+                        if (letters[j].u1 > hi) hi = letters[j].u1;
+                    }
+                if (hi - lo < maxw || m < 2) continue;
+                for (int a = 1; a < m; a++)   // by left edge (few letters: insertion sort)
+                    for (int b = a; b > 0 && letters[ord[b]].u0 < letters[ord[b - 1]].u0; b--) {
+                        int t = ord[b]; ord[b] = ord[b - 1]; ord[b - 1] = t;
+                    }
+                // segments [s, e) of ord; cut a too-wide one at its widest gap
+                int nseg = 1;
+                cut[0] = 0; cut[1] = m;
+                for (int k = 0; k < nseg;) {
+                    int s = cut[k], e = cut[k + 1], best = -1, best_gap = lh / 4, right = letters[ord[s]].u1;
+                    int left = letters[ord[s]].u0, far = right;
+                    for (int q = s + 1; q < e; q++) far = letters[ord[q]].u1 > far ? letters[ord[q]].u1 : far;
+                    if (far - left >= maxw)
+                        for (int q = s + 1; q < e; q++) {
+                            // both sides a word's width: a row number stays with its word
+                            int gap = letters[ord[q]].u0 - right, l = letters[ord[q]].u0;
+                            if (gap > best_gap && right - left >= minw && far - l >= minw) best_gap = gap, best = q;
+                            if (letters[ord[q]].u1 > right) right = letters[ord[q]].u1;
+                        }
+                    if (best < 0) { k++; continue; }
+                    for (int z = nseg + 1; z > k + 1; z--) cut[z] = cut[z - 1];
+                    cut[k + 1] = best;
+                    nseg++;
+                }
+                for (int k = 0; k < nseg; k++)
+                    for (int q = cut[k]; q < cut[k + 1]; q++) lpar[ord[q]] = ord[cut[k]];
+            }
+            free(ord);
+        }
         for (int i = 0; i < nl && page->n < PAGE_MAX_WORDS; i++) {
             if (lfind(i) != i) continue;
             Blob wb = letters[i];

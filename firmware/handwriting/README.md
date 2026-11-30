@@ -129,9 +129,15 @@ word: if the card moved, a word on a seam is cut from two frames, which never
 happens on the board.
 
 On the 4 W01 issue shots of 2026-11-29 (48 words, a hand-written card) the
-reader gets 48 right in their slots, 0 wrong (main before this: 47); on the 52
-bright board shots of the P and F cards, 453 of 624 listed words are right (was
-437) with the same 5 wrong.
+reader gets 48 right in their slots, 0 wrong (main before this: 47). On the 52
+bright board shots of the P and F cards, 462 of 624 listed words are right (was
+437), 4 offered words aren't on the card (was 5), and 290 sit in their slot (was
+275). Read from the PDF itself, the 24 P cards give 246 of 288, so the rest is
+mostly the reader, not the camera: cursive fonts, a thin ballpoint (F03, F04),
+and P14's last column, outside the picture as it was shot. On these shots the
+board's own still puts far fewer words in their slot than a still shrunk from
+the sharp picture (275 against 374 on main): slot order on the board is the
+weak spot.
 
 ## Where it stands
 
