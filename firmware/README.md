@@ -183,7 +183,9 @@ reading speed are unmeasured.
 
 Passphrase (in Wallet options) opens a keyboard for a BIP-39 passphrase (the "25th word"):
 letters, digits and all ASCII symbols, up to 64 characters, with a Show/Hide
-switch. OK shows the passphrase once more, in full, to confirm: every passphrase
+switch. Every key, the layer keys and OK included, acts when the finger
+lifts and doesn't repeat while held, so Del takes one character a tap; Clear
+in the field empties it. OK shows the passphrase once more, in full, to confirm: every passphrase
 gives a wallet, so a typo can't be told from the right one afterwards. Then the
 key is derived again ("Loading…" while it does), back to Wallet with the
 fingerprint of seed plus passphrase, to check against the wallet app.
