@@ -3381,10 +3381,13 @@ static void build_psbt_overview() {
     snprintf(rec, sizeof(rec), "%d", nrec);
     fmt_btc(review.fee, fee, sizeof(fee));
     fmt_btc(review.change, chg, sizeof(chg));
+    // Amber if some of it is far down its list: its address screen says why.
+    bool far_change = false;
+    for (int i = 0; i < review.n_outputs; i++) far_change = far_change || (review.outputs[i].is_change && review.outputs[i].far);
     const KvRow rows[] = {
         {nrec == 1 ? "Recipient" : "Recipients", rec, TEXT, false},
         {"Fee", fee, fee_color(TEXT), true},
-        {"Change", review.change ? chg : "None", review.change ? GREEN : TEXT_3, true},
+        {"Change", review.change ? chg : "None", review.change ? (far_change ? AMBER : GREEN) : TEXT_3, true},
     };
     kv_card(scroll_area(scr, BAR + 92), rows, 3);
 
@@ -3432,17 +3435,44 @@ static void build_psbt_output() {
     topbar(scr, title, prev_output_cb);
 
     bool ours = o.is_change || o.is_self;
-    lv_obj_t *tag = ours ? chip(scr, o.is_change ? ICON_CHECK "  YOUR CHANGE" : ICON_CHECK "  YOUR ADDRESS", GREEN, GREEN_DIM)
-                         : chip(scr, "SENDING TO", TEXT_2, SURFACE_2);
+    // Ours, but further down its list than a wallet app scans (psbt_review.h):
+    // amber, with why and the path, and Cancel next to the way on.
+    lv_color_t mine = o.far ? AMBER : GREEN, mine_dim = o.far ? AMBER_DIM : GREEN_DIM;
+    const char *mark = o.far ? ICON_WARNING : ICON_CHECK;
+    char label[40];
+    snprintf(label, sizeof(label), "%s  %s", mark, o.is_change ? "YOUR CHANGE" : "YOUR ADDRESS");
+    lv_obj_t *tag = ours ? chip(scr, label, mine, mine_dim) : chip(scr, "SENDING TO", TEXT_2, SURFACE_2);
     lv_obj_align(tag, LV_ALIGN_TOP_MID, 0, BAR + 8);
-    lv_obj_align(amount(scr, o.amount, ours ? GREEN : TEXT), LV_ALIGN_TOP_MID, 0, BAR + 36);
+    lv_obj_align(amount(scr, o.amount, ours ? mine : TEXT), LV_ALIGN_TOP_MID, 0, BAR + 36);
 
-    lv_obj_t *c = card(scroll_area(scr, BAR + 88), CW, 0);
+    // The warning first, one short line so the address still shows without
+    // scrolling. The path, which says how far down, follows the address.
+    lv_obj_t *area = scroll_area(scr, BAR + 88);
+    lv_obj_t *why = nullptr;
+    if (o.far) {
+        // plain text under the amber chip, its explanation: one warning, not two
+        why = text(area, "Your wallet app may not find it", &inter_13, AMBER, LV_TEXT_ALIGN_CENTER);
+        lv_obj_set_width(why, lv_pct(100));
+        lv_obj_update_layout(why);
+    }
+    lv_obj_t *c = card(area, CW, 0);
+    if (why) lv_obj_align(c, LV_ALIGN_TOP_LEFT, 0, lv_obj_get_height(why) + 8);
     lv_obj_align(caption(c, "ADDRESS"), LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_set_height(c, 20 + address_chunks(c, o.address) + 2 * CARD_PY);
+    int h = 20 + address_chunks(c, o.address);
+    if (o.far) {
+        lv_obj_align(caption(c, "PATH"), LV_ALIGN_TOP_LEFT, 0, h + 10);
+        lv_obj_t *path = para(c, o.path, &mono_16, TEXT);
+        lv_obj_set_width(path, lv_pct(100));
+        lv_obj_set_style_text_align(path, LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_align(path, LV_ALIGN_TOP_LEFT, 0, h + 30);
+        lv_obj_update_layout(path);
+        h += 30 + lv_obj_get_height(path);
+    }
+    lv_obj_set_height(c, h + 2 * CARD_PY);
 
     bool last = out_index + 1 >= review.n_outputs;
-    place_bottom(btn_primary(scr, last ? "Continue" : "Next address", next_output_cb));
+    if (o.far) bottom_pair(btn_ghost(scr, "Cancel", discard_psbt_cb, nullptr, TEXT), btn_primary(scr, "Continue", next_output_cb));
+    else place_bottom(btn_primary(scr, last ? "Continue" : "Next address", next_output_cb));
     show(scr);
 }
 

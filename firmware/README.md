@@ -273,6 +273,18 @@ and an output that claims our fingerprint but doesn't verify blocks signing.
 gives for our fingerprint (BIP84 paths for single-sig); a multisig input's
 witness script must also be the descriptor's.
 
+An address of ours also has to be where a wallet app will look for it. The
+device keeps nothing, so it goes by the transaction: wallet apps scan 20
+addresses past the last one used (BIP 44's gap limit), and an input at index n
+shows the wallet got that far. Change or a receive address of ours at index 100
+or more, and more than 20 past every input in its account (on either chain:
+receive and change indexes grow at their own pace), is shown in amber with a
+warning and its derivation path, with Cancel next to Continue; the overview's
+Change turns amber too. Below 100 a wallet app finds it with a raised gap
+limit. From index 1000 on it is warned about whatever is spent, so a coin sent
+to a high index can't vouch for the ones after it. Single-sig change or a
+receive address in an account none of the inputs is from is refused.
+
 With more than one input, every input must come with its full previous
 transaction, and its amount is checked against it. A segwit signature covers
 only its own input's amount, so otherwise a wallet app could ask twice for one
@@ -447,6 +459,10 @@ pio test -e test
   payment; our signature checked against the transaction and against the hash
   embit signed; a cosigner's signature kept; no descriptor, a 3-of-3 of the
   same keys, and change that pays another script
+- Where our own outputs are: change and receive addresses at index 99, 100 and
+  2,000,000,000 with a coin from address 0; inputs at index 150 vouching for
+  both chains up to 170; nothing vouched for
+  from index 1000; an output in another account refused, at any index
 - PSBT review: SeedSigner's single-sig testnet vector (₿25,000 in, ₿24,857 out,
   ₿143 fee), with the testnet transaction its coin comes from and without;
   two coins refused without one or both of their previous transactions and
@@ -526,6 +542,8 @@ before finalizing the transaction. Coins are made up; nothing is broadcast.
   an animated PSBT joined mid-cycle (fountain parts only) both ways and a base64 frame; the signed QR read in full screen;
   Scan QR's zoom chip, 1x to 2x and back, an address read at 2x, and the next scanner at 1x again;
   another seed's transaction, another wallet's address, and fake change;
+  change at an index no wallet scans, warned about with its path, cancelled, then accepted and signed, and not
+  warned about when a coin from the index before is spent; change in another account refused;
   two coins without their previous transactions refused, saying what to do, and one coin signed;
   a transaction whose key has fingerprint `00000000` or no key path; 9 outputs;
   SIGHASH_NONE;
@@ -538,7 +556,7 @@ before finalizing the transaction. Coins are made up; nothing is broadcast.
   spelling of the descriptor at both scanners; a 3-of-5 after a cosigner has
   signed; wallets the seed isn't in, a forged fingerprint, `multi`, keys
   without origin or with fingerprint `00000000`, a wrong
-  checksum; change to another multisig; the descriptor gone after a wipe;
+  checksum; change to another multisig; change far down the list warned about; the descriptor gone after a wipe;
   the Multisig screen (Load multisig and back to it, the wallet in use, Leave
   multisig: Cancel, then the descriptor gone with the seed still loaded; under
   another passphrase the wallet unused, the screen saying so, and another
