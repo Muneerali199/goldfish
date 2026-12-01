@@ -41,11 +41,13 @@ the guides still use Sparrow.
   a signer whose seed had a BIP-39 passphrase needs that exact passphrase too
   (it never goes on the sheet). It holds no seed or private key but shows the
   balance and history, and says so.
-- The watch-only key and the server are saved in `settings.json` in the app's
-  data folder (`~/.local/share/dev.goldfish.companion/` on Linux), so the
-  wallet reopens on start. Settings → Forget this wallet removes the key.
+- The watch-only key, the server and what the last sync found (the wallet's
+  transactions and the last block synced) are saved in `settings.json` in
+  the app's data folder (`~/.local/share/dev.goldfish.companion/` on Linux),
+  so the wallet reopens on start with its history. Settings → Forget this
+  wallet removes the key and the history.
 - Optional password (offered in the first-use wizard after the server, or
-  Settings → Password): the key and the server then go to
+  Settings → Password): the settings then go to
   `settings.age` instead, encrypted in the [age](https://age-encryption.org)
   format with a scrypt passphrase, and `settings.json` is deleted. Dove asks for the password on start and keeps it in memory
   while it runs, to encrypt again on each save. Forgot it? "Start over" on
@@ -53,7 +55,7 @@ the guides still use Sparrow.
   signer (a multisig wallet also needs its backup sheet or descriptor file,
   which the prompt says). What the password protects is privacy (balance, addresses, history
   for anyone who gets the disk), not coins: the file only ever holds a
-  watch-only key. It does not hide anything from the server, which still sees
+  watch-only key and what anyone with that key can look up. It does not hide anything from the server, which still sees
   every address Dove asks about, and a deleted `settings.json` may stay
   readable in the disk's free space.
 - Server: your own Electrum server (`ssl://host:50002`, `tcp://host:50001`) or
@@ -61,9 +63,9 @@ the guides still use Sparrow.
   `socks5://127.0.0.1:9050` for Electrum; the Esplora client takes only an
   HTTP proxy (Tor's `HTTPTunnelPort`). TLS isn't checked against a domain on
   .onion, .local and private addresses, where self-signed certificates are
-  normal. Empty means a public Electrum server (Blockstream on mainnet,
-  mempool.space on signet): Esplora on mempool.space hangs on `/blocks` in
-  the client's HTTP library.
+  normal. Public server (saved as `public`) is a public Electrum server
+  (Blockstream on mainnet, mempool.space on signet): Esplora on
+  mempool.space hangs on `/blocks` in the client's HTTP library.
 - Receive shows the newest address handed out until coins reach it, then
   the next one; New address hands out a fresh one for each payer, so two
   payments can't be linked by their address. The newest one handed out is
@@ -87,6 +89,56 @@ the guides still use Sparrow.
   says so, keeps the transaction, and offers to send it through the server
   instead. Your own server (.onion, .local or a private address) and regtest
   get it directly, without Tor.
+- Sent shows the transaction ID with a Copy button and no block explorer
+  link: opening one from this computer right after the broadcast would tie
+  its IP to the transaction. Activity shows it confirm.
+- Finding payments, in Settings: Private (the peer-to-peer network below,
+  `p2p://` through the built-in Tor), My own node (the fields above) or
+  Public server. Private is the default: no setting, and settings saved
+  before it was (when empty meant the public server), sync privately; a
+  public server is used only when picked in Settings, and Dove never falls
+  back to one when Tor or the peers can't be reached (it says so instead).
+  The top bar shows which one is in use: green "Private · Tor", blue "Your
+  node", or amber "Public server" (just the icon in a narrow window), and
+  opens Settings when clicked. Its first sync checks past blocks once; "Skip: this
+  wallet is new" stops that and follows new blocks only. While it syncs,
+  Activity shows the step (finding peers, block headers, block filters,
+  checking past blocks; later syncs check only new blocks and offer no
+  Skip) as "Step N of M" with a bar and its percent, and once it has run
+  for 20 s an estimate of the whole sync's time left, from how fast it has
+  gone so far (each step weighted by roughly how long it takes). Before the
+  headers arrive the chain's height is guessed at one block per ten minutes;
+  where the chain turns out longer (testnet3), the step shows the block it
+  has reached instead of a percent. A new sync (Settings saved, Refresh)
+  stops one still running. Fee suggestions wait for the first sync, since
+  before it a node would fetch years of headers first; Send keeps a typed
+  rate. If a broadcast over Tor fails on Private, there's no server to fall
+  back to, so Dove offers none. Proxy `tor` works for Electrum and `p2p://`;
+  Esplora with it is refused, since that client takes only an HTTP proxy.
+- Peer-to-peer (a spike, `src/p2p.rs`): `p2p://` syncs from Bitcoin's
+  peer-to-peer network with compact block filters (BIP157/158, bdk_kyoto),
+  so no server learns the wallet's addresses: peers send a filter per block,
+  Dove checks it itself and downloads only the whole blocks that match.
+  `p2p://host:8333` uses only your own node (Bitcoin Core with
+  `blockfilterindex=1` and `peerblockfilters=1`; a pruned node should work
+  for the blocks it still has, untested). Tor: proxy `tor` uses Tor built
+  into Dove (arti, `src/tor.rs`; nothing to install, a few seconds to start,
+  its directory cached in the app's data folder under `tor/`), or
+  `socks5://127.0.0.1:9050` for a Tor you run; DNS seeds are looked up
+  through Tor too, and each connection gets its own circuit and exit, so
+  no one exit relays both of the node's peers (exits run by one operator
+  can still sit on different circuits). Over any proxy, kyoto talks to
+  clearnet peers in plaintext (v1), not BIP324's encrypted v2 transport, so
+  an exit sees which blocks it fetches and a broadcast transaction, though
+  not where they come from; without a proxy it uses v2 with peers that
+  offer it. Proxy `tor` works for Electrum servers as well. A
+  wallet's first sync scans from genesis on test networks and from segwit's
+  activation on mainnet, which takes long; after that Dove keeps what it
+  found (see Settings), so later syncs, after a restart too, check only
+  blocks since the last one. No
+  mempool: an incoming payment shows once it is in a block. Fee suggestions
+  are what the last three blocks paid on average. Each sync, broadcast and
+  fee lookup runs a node only for as long as it needs.
 - Multisig: link from the wallet's descriptor (`<0;1>`, `{0,1}` or `0`
   children, checksum checked when present) or from the cosigners' keys plus
   the signatures needed; Goldfish's key from Multisig -> Show my key (`Vpub`) is
