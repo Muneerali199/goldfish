@@ -732,6 +732,7 @@ static void build_scan(ScanMode mode) {
     scan_mode = mode;
     cam_err = false;
     bool seed = mode == SCAN_SEED;
+    platform_camera_long_exposure(seed);   // a seed holds still; animated QRs need a short shutter
     if (mode == SCAN_WALLET) ur_decoder_reset(&ur_dec);
     lv_obj_t *scr = screen();
     static const char *titles[] = {"Scan seed", "Scan", "Check card"};
@@ -1318,6 +1319,7 @@ static int band_rows;
 enum PageStep { PAGE_FIND, PAGE_BANDS, PAGE_READ };
 static PageStep page_step;
 static const char *page_err;   // the sharp picture failed: why, shown on Words found
+static bool page_averaged;     // dim light: the still is the mean of several frames, the strips come from it
 // More words found than a seed and a few strays can be: in dim light noise
 // reads as ink, and the rows break into dozens of narrow boxes. No picture
 // is taken; Scan seed asks for more light instead.
@@ -1359,6 +1361,7 @@ static void page_flow_wipe() {
     if (page_timer) { lv_timer_delete(page_timer); page_timer = nullptr; }
     if (suggest_timer) { lv_timer_delete(suggest_timer); suggest_timer = nullptr; }
     page_suggest = page_suggest_slot = -1;
+    page_averaged = false;
     if (band_buf) { secure_zero(band_buf, (size_t)band_rows * page_w * CAM_ZOOM); free(band_buf); }
     band_buf = nullptr;
     if (page_still) { platform_camera_stop(); platform_camera_still_free(); }
@@ -1896,13 +1899,19 @@ static void page_restore(int piece) {
 }
 
 // One band: from the highest word not cut yet down, every word that fits is
-// cut from it. False if the camera gave no picture.
+// cut from it. False if the camera gave no picture. In dim light the still is
+// the mean of several frames and a band would be one frame's noise: the band
+// is the still (its copy in preview_buf) at CAM_ZOOM times the size instead.
 static bool page_band() {
     int start = -1;
     for (int i = 0; i < ncands; i++)
         if (!cands[i].cut && (start < 0 || cands[i].y0 < start)) start = cands[i].y0;
-    int zh = page_h * CAM_ZOOM, b0 = start + band_rows > zh ? zh - band_rows : start;
-    if (!platform_camera_band(b0, band_rows, band_buf)) return false;
+    int zw = page_w * CAM_ZOOM, zh = page_h * CAM_ZOOM, b0 = start + band_rows > zh ? zh - band_rows : start;
+    if (page_averaged) {
+        for (int y = 0; y < band_rows; y++)
+            for (int x = 0; x < zw; x++)
+                band_buf[y * zw + x] = preview_buf[((b0 + y) * PREV_H / zh) * PREV_W + x * PREV_W / zw];
+    } else if (!platform_camera_band(b0, band_rows, band_buf)) return false;
     for (int i = 0; i < ncands; i++) {
         PageCand &c = cands[i];
         if (c.cut || !(c.y0 == start || (c.y0 >= b0 && c.y1 <= b0 + band_rows))) continue;
@@ -2074,6 +2083,9 @@ static void page_oom(const char *what) {
 // it to the list (a word can take a second on the board).
 static void page_tick(lv_timer_t *t) {
     if (page_step == PAGE_FIND) {
+        // dim light: more frames into the still, here and not in the tap that
+        // took it (slow work there ate the next tap), under "Hold still"
+        page_averaged = platform_camera_still_average();
         // Words found shows the photo as the preview did; kept in preview_buf
         // (idle now), as the still's memory becomes the strips' store.
         for (int y = 0; y < PREV_H; y++)
