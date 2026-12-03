@@ -269,9 +269,12 @@ child of the loaded seed (BIP39, English, 12 words, child number 0 to
 same child, so signing with it needs no words written down: Use it loads the
 child in place of the seed, and Wallet shows a CHILD #n chip. The seed, its
 passphrase and its multisig wallet are gone from RAM until the seed is loaded
-again. Words hands the child to another wallet instead, like a new seed:
-warning, words, then its fingerprint, with Use it there too. Leaving the flow
-wipes the child.
+again. Export hands the child to another wallet instead, from a list: Words
+goes on like a new seed (warning, words, then its fingerprint, with Use it
+there too); Phone wallet shows it as a Standard SeedQR (numeric, 25×25: the
+kind BlueWallet's import code reads, as it skips Compact; not yet tried with
+the app) and Signing device as a Compact SeedQR (21×21), each after a warning.
+Leaving the flow wipes the child.
 
 Amounts follow [BIP177](https://github.com/bitcoin/bips/blob/master/bip-0177.mediawiki)
 and [bitcoin.design](https://bitcoin.design/guide/designing-products/units-and-symbols/):
@@ -446,7 +449,7 @@ hash of each commit's build in the run summary.
 pio test -e test
 ```
 
-- SeedQR decoding: the vectors in SeedSigner's SeedQR spec
+- SeedQR decoding, and Standard SeedQR encoding back to the same digits: the vectors in SeedSigner's SeedQR spec
 - QR scanning: the pictures in `sim/samples`, in a frame the size of the board camera's (240x180)
 - Key derivation: the BIP84 test vector (fingerprint `73c5da0a`, zpub, testnet vpub),
   the same seed's BIP-48 multisig keys (Zpub, testnet Vpub) worked out by embit,
@@ -568,7 +571,10 @@ before finalizing the transaction. Coins are made up; nothing is broadcast.
   a transaction whose key has fingerprint `00000000` or no key path; 9 outputs;
   SIGHASH_NONE;
   a passphrase typed on the keyboard giving the key and signatures embit
-  derives from the same words and passphrase, and removed again; the largest
+  derives from the same words and passphrase, and removed again; a BIP-85
+  child from the keypad signing with Use it, and its Export: the Standard and
+  Compact SeedQRs read off the screen give embit's child, Cancel on the warning
+  goes back to the list, and Words shows the same words; the largest
   transactions the heap signs (60 inputs; 16 outputs), and 70 inputs refused as too big while signing
 - Multisig: the four keys of Connect wallet and Show my key (single-sig and
   multisig, mainnet and testnet) against embit; a 2-of-3 around the linked multisig key, refused until its descriptor is
