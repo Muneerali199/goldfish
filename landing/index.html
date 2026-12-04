@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Goldfish: sign and forget</title>
 <meta name="description" content="Goldfish is a Bitcoin signer you build from an off-the-shelf board and a printed case. Load your seed from your written words, sign, unplug. Nothing is saved.">
-<link rel="canonical" href="https://getalby.github.io/goldfish/">
+<link rel="canonical" href="https://goldfish.getalby.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Goldfish">
 <meta property="og:title" content="Goldfish: sign and forget">
 <meta property="og:description" content="Goldfish is a Bitcoin signer you build from an off-the-shelf board and a printed case. Load your seed from your written words, sign, unplug. Nothing is saved.">
-<meta property="og:url" content="https://getalby.github.io/goldfish/">
-<meta property="og:image" content="https://getalby.github.io/goldfish/img/social/landing.png">
+<meta property="og:url" content="https://goldfish.getalby.com/">
+<meta property="og:image" content="https://goldfish.getalby.com/img/social/landing.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A Goldfish signer showing its home screen">
@@ -91,7 +91,7 @@
      sheet per case colour (6 frames a row), scrubbed by dragging. */
   .turn {
     --frame-w: 366; --frame-h: 571;   /* one frame of the sheet, px */
-    display: block; position: relative; margin: 0 auto; padding: 0; border: 0; background: none no-repeat;
+    display: block; position: relative; margin: 0 auto; padding: 0; border: 0; background: none no-repeat; font: inherit;
     height: 404px; aspect-ratio: var(--frame-w) / var(--frame-h); max-width: 100%;
     background-size: 600% 600%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none;
     filter: drop-shadow(0 18px 18px rgba(20, 34, 43, .22));
@@ -104,9 +104,8 @@
   /* Plugged in and booted: the notes about the hardware make way for one saying it's live */
   .hero-fig .notes .live, .hero-fig.on .notes .idle { opacity: 0; }
   .hero-fig.on:not(.booting) .notes .live { opacity: 1; }
-  /* Unplugged: "plug me in!" points at the port and plugs it in; plugged, it's "power via USB" */
+  /* Plugged in: "power via USB" points at the cable */
   .hero-fig:not(.on) .notes .wired { opacity: 0; }
-  .hero-fig:not(.on):not(.away) .notes text.plugme { pointer-events: auto; cursor: pointer; }   /* turned away: the notes about the front would point at nothing */
   .swatches { display: flex; align-items: center; justify-content: center; gap: 10px; height: 22px; margin-bottom: 20px; font-size: 14px; color: var(--faint); }
   .swatches button { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 0; background: var(--sw); cursor: pointer;
     box-shadow: inset 0 0 0 1px rgba(20, 34, 43, .15); }
@@ -119,7 +118,15 @@
   .hero-fig.on.front .turn canvas { display: block; }
   /* Unplugged and facing you: a tap on the dark screen plugs it in (see up() below) */
   .screen-hit { position: absolute; left: 12.57%; top: 17.69%; width: 74.86%; height: 63.05%; display: none; cursor: pointer; }
-  .hero-fig.front:not(.on) .screen-hit { display: block; }
+  .hero-fig.front:not(.on) .screen-hit { display: flex; }
+  /* ...and says so, in the notes' hand, on the dark glass */
+  .screen-hit { align-items: center; justify-content: center; }
+  .screen-hit span {
+    display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border-radius: 99px;
+    background: var(--bg); color: var(--text); font-size: 14px; font-weight: 600;
+  }
+  .screen-hit svg { width: 15px; height: 15px; }
+  .screen-hit:hover span { opacity: .88; }
   /* While the firmware (~2 MB) downloads and boots: a spinner on the blank screen */
   .boot {
     position: absolute; left: 12.57%; top: 17.69%; width: 74.86%; height: 63.05%;
@@ -134,18 +141,8 @@
   }
   @keyframes boot-spin { to { rotate: 1turn; } }
   .hero-fig.on.front.booting .boot { display: flex; }
-  .power { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; font-size: 14px; color: var(--faint); }
-  .power > button {
-    height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: var(--bg);
-    font: inherit; font-weight: 600; color: var(--text); cursor: pointer;
-  }
-  .power > button { display: inline-flex; align-items: center; gap: 8px; }
-  .power > button svg { width: 16px; height: 16px; }
-  /* Plug it in is the page's way in: a primary button right under the device */
-  .power { margin-top: 46px; }
-  .power > button { height: 46px; padding: 0 22px; border-color: var(--text); background: var(--text); color: var(--bg); font-size: 16px; }
-  .power > button svg { width: 18px; height: 18px; }
-  .power > button:hover { border-color: var(--text); opacity: .88; }
+  /* The way in is the pill on the dark screen; this button stays for keyboards and screen readers only */
+  .power { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .hero-fig.on .power { display: none; }
   .hero-fig.on .swatches { visibility: hidden; }   /* keeps its room, so the device doesn't jump */
   /* Plugged in: two things to try. Picking a picture holds it up to the camera. */
@@ -272,10 +269,17 @@
   .build { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 40px; }
   .build div { padding: 22px; border-radius: 16px; background: var(--raised); }
   .build p { color: var(--muted); font-size: 15px; margin-top: 4px; }
+  /* the 3D assembly demo (assemble/demo.js) fills this panel when the section comes near;
+     until then it says it is loading, and where 3D can't be shown the panel is taken away */
+  .assembly { margin-top: 32px; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: var(--raised);
+              display: grid; place-items: center; color: var(--faint); font-size: 15px; }
+  .assembly[hidden] { display: none; }
+  .build ~ .photo { margin-top: 24px; aspect-ratio: 16 / 7; object-position: 50% 42%; }
+  @media (max-width: 640px) { .assembly { aspect-ratio: 4 / 5; } }
+  .build { margin-top: 16px; }
   .build-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 40px; }
   .build-head .cta { margin: 0; }
   .cta.below { display: none; }   /* phones: the button goes after the cards, not between heading and intro */
-  .build ~ .photo { margin-top: 16px; aspect-ratio: 16 / 7; object-position: 50% 42%; }
 
   /* ---- questions: a disclosure list */
   .faq { max-width: 760px; margin-top: 40px; border-top: 1px solid var(--line); }
@@ -300,7 +304,7 @@
       font: 700 21px Caveat, "Segoe Print", cursive; color: var(--accent); }
     .hero { padding: 32px 0 72px; }
     .turn { height: 340px; }
-    .power, .camera { margin-top: 20px; }
+    .camera { margin-top: 20px; }
     .hero-fig.on .camera { margin-top: 84px; }
     .plug { scale: .84; transform-origin: 50% 0; }
     .tries li { grid-template-columns: 28px 1fr; row-gap: 10px; }
@@ -337,7 +341,7 @@
       <button type="button" class="turn" id="turn" aria-label="Goldfish, the screen on its front and the camera on its back. Turn it round">
         <img id="turn-first" src="img/turn/orange-0.webp" alt="" draggable="false">
         <canvas id="screen" width="240" height="320" aria-label="The device's screen"></canvas>
-        <span class="screen-hit" aria-hidden="true"></span>
+        <span class="screen-hit" aria-hidden="true"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v4M15 2v4M6 6h12v5a6 6 0 0 1-12 0zM12 17v5"/></svg>Plug it in</span></span>
         <span class="boot" aria-hidden="true">Loading firmware…</span>
         <svg class="plug" viewBox="0 0 46 120" aria-hidden="true">
           <defs><linearGradient id="cord-fade" x1="0" y1="42" x2="0" y2="120" gradientUnits="userSpaceOnUse">
@@ -362,15 +366,12 @@
         <path class="front" d="M562 292 C 548 318, 530 312, 506 300" marker-end="url(#ah)"/>
         <text class="front wired" x="462" y="440">power via USB</text>
         <path class="front wired" d="M456 432 C 434 430, 420 420, 412 402" marker-end="url(#ah)"/>
-        <text class="front idle plugme" x="462" y="440">plug me in!</text>
-        <path class="front idle" d="M456 432 C 434 430, 420 420, 412 402" marker-end="url(#ah)"/>
       </svg>
       <div class="power">
         <button type="button" id="power-on">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v4M15 2v4M6 6h12v5a6 6 0 0 1-12 0zM12 17v5"/></svg>
-          Plug it in
+          Plug it in, to run the real firmware here in your browser
         </button>
-        <span>to run the real firmware, here in your browser</span>
       </div>
       <div class="camera" role="group" aria-label="Things to try">
         <ol class="tries">
@@ -381,7 +382,7 @@
             </div></li>
           <li><span class="n">2</span><div><h3>Sign a transaction</h3><p>Tap Scan QR, check it, slide to sign</p></div>
             <div class="pics">
-              <button type="button" aria-pressed="false" data-src="sim/samples/mainpsbt_height_demise_base64.png">Transaction</button>
+              <button type="button" aria-pressed="false" data-src="sim/samples/mainpsbt_happy_gold_fish_base64.png">Transaction</button>
             </div></li>
         </ol>
         <div class="unplug">
@@ -515,15 +516,16 @@
     <div class="wrap">
       <div class="build-head">
         <h2>Build one</h2>
-        <a class="cta" href="parts/">Open the build guide →</a>
+        <a class="cta" href="parts/">Start building →</a>
       </div>
       <p class="lede">One off-the-shelf board with a touch screen and camera, one printed case. No soldering.</p>
+      <div class="assembly" id="assembly" data-assembly-demo="short" hidden><span>Loading the assembly demo…</span></div>
       <div class="build">
         <div><h3>What it costs</h3><p>About $20 for the board with its camera, from Waveshare (ships worldwide), Amazon or Newegg in the US, or Switch Science in Japan. Plus printing the case.</p></div>
         <div><h3>What you need</h3><p>A computer and a USB-C data cable to flash it. A 3D printer, or a printing service that posts you the case.</p></div>
         <div><h3>How hard it is</h3><p>No soldering and no tools. The camera's ribbon cable is the only fiddly part, and the guide shows it step by step.</p></div>
       </div>
-      <a class="cta below" href="parts/">Open the build guide →</a>
+      <a class="cta below" href="parts/">Start building →</a>
       <img class="photo" src="img/renders/06_lineup.png" alt="Render: four signers in graphite, white and orange cases showing different screens" loading="lazy">
     </div>
   </section>
@@ -572,6 +574,8 @@
 
 <!-- layout:footer -->
 
+<!-- "Build one" shows the 3D assembly demo in place: it loads when the section comes near (assemble/demo-loader.js) -->
+<script src="assemble/demo-loader.js" defer></script>
 <script src="sim/sim.js"></script>
 <script>
 const buttons = [...document.querySelectorAll('#steps button')];
@@ -681,7 +685,6 @@ show(0);
   const canvas = document.getElementById('screen');
   const powerOn = document.getElementById('power-on'), powerOff = document.getElementById('power-off');
   const powerStatus = document.getElementById('power-status');
-  document.querySelector('.notes .plugme').addEventListener('click', () => powerOn.click());
   const cams = [...document.querySelectorAll('.camera .pics button[data-src]')];
   const select = (el) => cams.forEach((c) => c.setAttribute('aria-pressed', String(c === el)));
   let sim = null, booting = null;
